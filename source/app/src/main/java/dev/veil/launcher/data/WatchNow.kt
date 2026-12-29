@@ -1254,7 +1254,7 @@ object WatchNow {
                 return d.offers
             }
         }
-        if (!force && (failedUntil[key] ?: 0L) > now) return cached?.offers
+        if (!force && (failedUntil[key] ?: 0L) > now) return cached?.offers ?: diskOffers(key, now, allowStale = true)?.offers
         if (!enabled) return cached?.offers ?: diskOffers(key, now, allowStale = true)?.offers
         val lock = keyLocks.computeIfAbsent(key) { Any() }
         synchronized(lock) {
@@ -1267,7 +1267,7 @@ object WatchNow {
                     return d.offers
                 }
             }
-            if (!force && (failedUntil[key] ?: 0L) > t) return again?.offers
+            if (!force && (failedUntil[key] ?: 0L) > t) return again?.offers ?: diskOffers(key, t, allowStale = true)?.offers
             val text = tmdb("$type/$id/watch/providers?language=$LANG")
             val offers = text?.let { parseOffers(it, REGION) }
             if (offers == null) {
@@ -1286,19 +1286,19 @@ object WatchNow {
         val now = System.currentTimeMillis()
         val cached = synchronized(detailCache) { detailCache[key] }
         if (!force && cached != null && now - cached.at < DETAILS_TTL) return view(cached, installed)
-        if (!force && (failedUntil[failKey] ?: 0L) > now) return cached?.let { view(it, installed) }
-        if (!enabled) {
-            val c = cached?.let { view(it, installed) }
-            if (c != null) return c
-            val d = diskOffers(key, now, allowStale = true) ?: return null
-            return Detail(title, organize(d.offers, installed))
+        fun cachedView(entry: DetailEntry?, at: Long): Detail? {
+            if (entry != null) return view(entry, installed)
+            val offers = synchronized(offersCache) { offersCache[key] }?.offers
+                ?: diskOffers(key, at, allowStale = true)?.offers ?: return null
+            return Detail(title, organize(offers, installed))
         }
+        if (!enabled || (!force && (failedUntil[failKey] ?: 0L) > now)) return cachedView(cached, now)
         val lock = keyLocks.computeIfAbsent(failKey) { Any() }
         synchronized(lock) {
             val again = synchronized(detailCache) { detailCache[key] }
             val t = System.currentTimeMillis()
             if (!force && again != null && t - again.at < DETAILS_TTL) return view(again, installed)
-            if (!force && (failedUntil[failKey] ?: 0L) > t) return again?.let { view(it, installed) }
+            if (!force && (failedUntil[failKey] ?: 0L) > t) return cachedView(again, t)
             val ratings = if (title.isMovie) "release_dates" else "content_ratings"
             val text = tmdb(
                 "${title.type}/${title.id}?language=$LANG&append_to_response=images,watch/providers,$ratings" +
@@ -1307,11 +1307,7 @@ object WatchNow {
             val first = text?.let { parseDetail(it, title) }
             if (first == null) {
                 failedUntil[failKey] = System.currentTimeMillis() + FAIL_TTL
-                if (again != null) return view(again, installed)
-                // Offline, but where to watch is on disk: still show it with the card's title.
-                val saved = synchronized(offersCache) { offersCache[key] }?.offers
-                    ?: diskOffers(key, t, allowStale = true)?.offers
-                return if (saved != null) Detail(title, organize(saved, installed)) else null
+                return cachedView(again, t)
             }
             // pt-BR detail with no Latin title at all (e.g. "किंग"): ask TMDB in en-US for the Latin one ("King").
             val parsed = if (hasOnlyNonLatinLetters(first.title.title)) {

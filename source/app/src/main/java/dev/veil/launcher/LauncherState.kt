@@ -300,10 +300,32 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     private var lastLocalVersion = -1
+    private var historyJob: Job? = null
+    private var historyGeneration = 0
+    private var historyRefreshQueued = false
+
+    private fun clearWatching() {
+        historyGeneration++
+        historyJob?.cancel()
+        historyJob = null
+        historyRefreshQueued = false
+        loading = false
+        lastLoad = 0
+        lastLocalVersion = -1
+        error = null
+        items = emptyList()
+        VeilCache.items = emptyList()
+        focused = null
+        focusedIndex = 0
+    }
 
     fun refreshWatching(force: Boolean = false) {
         connected = tracker.isConnected
-        if (!connected || loading) return
+        if (!connected) return
+        if (loading) {
+            historyRefreshQueued = historyRefreshQueued || force
+            return
+        }
         val now = System.currentTimeMillis()
         val local = service == Service.LOCAL
         // Local items can change any second (a video just saved, a channel just left): reload whenever they did.
@@ -313,7 +335,8 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         val source = tracker
         val localVersion = LocalStore.version
         loading = true
-        scope.launch {
+        val generation = historyGeneration
+        historyJob = scope.launch {
             var loaded = false
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -321,28 +344,31 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                     // Local items already carry their own art (saved thumbnail or TMDB); trackers get TMDB art here.
                     if (source.service == Service.LOCAL) raw else ContinueWatching.withArt(raw, tmdb)
                 }
-                if (source === tracker) {
+                if (generation == historyGeneration && source === tracker && source.isConnected) {
                     if (local) lastLocalVersion = localVersion
                     loaded = true
-                    items = result
-                    VeilCache.items = result
-                    val keep = result.firstOrNull { it.key == focused?.key }
-                    focused = keep ?: result.firstOrNull()
-                    focusedIndex = if (keep != null) result.indexOf(keep) else 0
+                    items = result.distinctBy { it.key }
+                    VeilCache.items = items
+                    val keep = items.firstOrNull { it.key == focused?.key }
+                    focused = keep ?: items.firstOrNull()
+                    focusedIndex = if (keep != null) items.indexOf(keep) else 0
                     error = null
                     if (source.service == Service.LOCAL) LocalWatch.enrichSoon()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (source === tracker) error = "Não foi possível conectar a ${service.title}"
+                if (generation == historyGeneration) error = "Não foi possível conectar a ${service.title}"
             } finally {
-                loading = false
-                connected = tracker.isConnected
+                if (generation == historyGeneration) {
+                    loading = false
+                    connected = tracker.isConnected
+                }
             }
-            if (source !== tracker || (loaded && local && localVersion != LocalStore.version)) {
-                refreshWatching(force = true)
-            }
+            if (generation != historyGeneration) return@launch
+            val refreshQueued = historyRefreshQueued
+            historyRefreshQueued = false
+            if (refreshQueued || (loaded && local && localVersion != LocalStore.version)) refreshWatching(force = true)
         }
     }
 
@@ -618,16 +644,23 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     private fun label(item: WatchItem) = if (item.isMovie) item.title else "${item.title} S${item.season} E${item.episode}"
 
     /** Adds it to your watch history on the tracker; the row then moves on to the next episode. */
-    fun markWatched(item: WatchItem) = trackerAction(item, "Marked ${label(item)} as watched") { tracker.markWatched(item) }
+    fun markWatched(item: WatchItem) = trackerAction(item, "${label(item)} foi marcado como assistido") { markWatched(item) }
 
     /** Clears progress on the tracker and takes the show out of its Up Next. */
-    fun removeFromRow(item: WatchItem) = trackerAction(item, "Removed ${item.title} from Continue Watching") { tracker.removeFromProgress(item) }
+    fun removeFromRow(item: WatchItem) = trackerAction(item, "${item.title} foi removido de Continuar assistindo") { removeFromProgress(item) }
 
-    private fun trackerAction(item: WatchItem, done: String, call: () -> Boolean) {
-        items = items.filterNot { it.key == item.key }          // instant feedback
+    private fun trackerAction(item: WatchItem, done: String, call: Tracker.() -> Boolean) {
+        val source = tracker
+        val generation = historyGeneration
+        items = items.filterNot { it.key == item.key }
+        VeilCache.items = items
         if (focused?.key == item.key) focused = items.firstOrNull()
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching(call).getOrDefault(false) }
+            val ok = withContext(Dispatchers.IO) {
+                try { source.call() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { false }
+            }
+            if (generation != historyGeneration) return@launch
             if (ok) { dev.veil.launcher.ui.Sfx.success(); showToast(done) }
             else { dev.veil.launcher.ui.Sfx.error(); showToast("Não foi possível conectar a ${service.title}.") }
             lastLoad = 0
@@ -863,11 +896,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
             service = s
             prefs.edit().putString("tracker", s.id).apply()
             connected = false
-            items = emptyList()
-            VeilCache.items = emptyList()
-            focused = null
-            focusedIndex = 0
-            lastLoad = 0
+            clearWatching()
         }
         pickingService = false
         beginSignIn()
@@ -956,9 +985,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     fun saveClientId(id: String?) {
         trakt.setClientId(id)
         connected = false
-        items = emptyList()
-        focused = null
-        focusedIndex = 0
+        clearWatching()
         beginSignIn()
     }
 
@@ -972,11 +999,11 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     fun disconnect() {
         if (service == Service.LOCAL) return // this TV's own row has no account to disconnect
+        connectJob?.cancel()
+        deviceCode = null
         tracker.disconnect()
         connected = false
-        items = emptyList()
-        focused = null
-        focusedIndex = 0
+        clearWatching()
     }
 
     // ---- Phone setup page (see setup/SetupServer.kt) -----------------------------------------------
@@ -989,8 +1016,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
             service = s
             prefs.edit().putString("tracker", s.id).apply()
             connected = false
-            items = emptyList(); VeilCache.items = emptyList()
-            focused = null; focusedIndex = 0; lastLoad = 0
+            clearWatching()
         } else if (connected) return
         beginSignIn(onTv = false)
     }
@@ -1321,15 +1347,26 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (!UniTVSync.openChannel(name, returnToLive = true)) showToast("Ative o serviço do botão Início para abrir o canal no UniTV.")
     }
 
-    fun findUniTvChannels24() {
-        if (!UniTVSync.refreshChannels24()) showToast("Ative o serviço do botão Início para buscar os canais no UniTV.")
+    fun openUniTvApp() {
+        if (!launchPackage(UNITV_PKG)) showToast("Não foi possível abrir o UniTV.")
     }
+
+    private var openingUniTvTitle: Job? = null
 
     private fun openUnitv(item: WatchItem) {
         if (!installed(UNITV_PKG)) { showToast("O UniTV não está instalado nesta TV."); return }
-        if (item.category == "Canal" && UniTVSync.openChannel(item.title)) return
-        if (item.category != "Canal" && UniTVSync.openTitle(item)) return
-        if (!launchPackage(UNITV_PKG)) showToast("Não foi possível abrir o UniTV.")
+        if (item.category == "Canal") {
+            openUniTvChannel(item.title)
+            return
+        }
+        openingUniTvTitle?.cancel()
+        openingUniTvTitle = scope.launch {
+            val link = withContext(Dispatchers.IO) { UniTVLinks.find(context, item) }
+            if (!visible || screen != Screen.HOME) return@launch
+            if (link == null || !start(link)) {
+                showToast("O UniTV não disponibilizou um link direto para este título.")
+            }
+        }
     }
 
     /** A movie's or show's own page in the chosen player (phone companion search). */

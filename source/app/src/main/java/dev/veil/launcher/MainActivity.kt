@@ -70,8 +70,6 @@ class MainActivity : ComponentActivity() {
                 while (true) {
                     delay(5_000)
                     state.checkIdle()
-                    // Quiet UniTV history sync: only after UniTV was used and Home has been idle for a while.
-                    UniTVSync.maybeSync(state)
                 }
             }
         }

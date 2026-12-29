@@ -75,8 +75,7 @@ fun StoreScreen(state: LauncherState) {
     var open by remember { mutableStateOf<Store.App?>(null) }
     var codeOpen by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf<String?>(null) }
-    val grid = rememberLazyGridState()
-    LaunchedEffect(category) { grid.scrollToItem(0) }
+    val grid = androidx.compose.runtime.key(category) { rememberLazyGridState() }
     val firstFocus = remember { FocusRequester() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // What's installed, re-read when an app comes or goes (PackageManager, off the main thread).
@@ -123,7 +122,12 @@ fun StoreScreen(state: LauncherState) {
                     modifier = Modifier.focusRequester(firstFocus),
                 ) { Text("Tentar novamente", fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
             }
-            LaunchedEffect(Unit) { delay(60); runCatching { firstFocus.requestFocus() } }
+            LaunchedEffect(Store.error, Store.loading) {
+                if (Store.error != null && !Store.loading) {
+                    delay(60)
+                    runCatching { firstFocus.requestFocus() }
+                }
+            }
             return@Column
         }
 

@@ -71,6 +71,7 @@ object Store {
     var error by mutableStateOf<String?>(null)
         private set
 
+    private val refreshing = java.util.concurrent.atomic.AtomicBoolean()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "veil-store").apply { isDaemon = true } }
     internal lateinit var app: Context
         private set
@@ -103,9 +104,11 @@ object Store {
     fun refresh(force: Boolean = false, maxAge: Long = MAX_AGE) {
         val now = System.currentTimeMillis()
         if (!force && apps.isNotEmpty() && now - prefs.getLong("checked", 0) < maxAge) return
+        if (!refreshing.compareAndSet(false, true)) return
         loading = true
+        var connection: HttpURLConnection? = null
         try {
-            val c = URL(LIST).openConnection() as HttpURLConnection
+            val c = (URL(LIST).openConnection() as HttpURLConnection).also { connection = it }
             c.connectTimeout = 10_000; c.readTimeout = 15_000
             c.setRequestProperty("User-Agent", "Veil/1.0")
             if (apps.isNotEmpty()) prefs.getString("etag", null)?.let { c.setRequestProperty("If-None-Match", it) }
@@ -121,15 +124,16 @@ object Store {
                 }
                 else -> throw IOException("HTTP $code")
             }
-            c.disconnect()
             prefs.edit().putLong("checked", now).apply()
             error = null
             Log.i(TAG, "list: ${apps.size} apps")
         } catch (e: Exception) {
             Log.w(TAG, "list failed", e)
-            if (apps.isEmpty()) error = "Couldn't load the Store. Check the internet connection."
+            if (apps.isEmpty()) error = "Não foi possível carregar a Loja. Confira a conexão."
         } finally {
+            connection?.disconnect()
             loading = false
+            refreshing.set(false)
         }
     }
 
@@ -160,7 +164,7 @@ object Store {
                     }.filter { it.url.startsWith("https://github.com/") },
                 )
             }.getOrNull()
-        }
+        }.distinctBy { it.id }
     }
 
     // ---- What's on this TV ------------------------------------------------------------------------

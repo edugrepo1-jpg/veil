@@ -19,12 +19,12 @@ class UniTVSyncTest {
         assertEquals("SBT HD", chooseChannelLabel("SBT", null, listOf("SBT News", "SBT HD")))
     }
 
-    @Test fun stalledOrEmptyScanCannotReplaceSavedChannels() {
-        assertFalse(liveScanReachedEnd(canScrollForward = true, firstChannelNumber = 180, scannedCount = 184, previousCount = 400))
-        assertFalse(liveScanReachedEnd(canScrollForward = false, firstChannelNumber = 1, scannedCount = 8, previousCount = 400))
-        assertFalse(liveScanReachedEnd(canScrollForward = false, firstChannelNumber = null, scannedCount = 0, previousCount = 400))
-        assertTrue(liveScanReachedEnd(canScrollForward = false, firstChannelNumber = 380, scannedCount = 384, previousCount = 400))
-        assertTrue(liveScanReachedEnd(canScrollForward = false, firstChannelNumber = 1, scannedCount = 8, previousCount = 0))
+    @Test fun passiveChannelReadsKeepTheSavedCatalogAndIgnoreDuplicateLabels() {
+        val saved = listOf("Globo Nordeste HD", "SBT HD")
+        assertEquals(saved, mergeObservedChannels(saved, emptyList()))
+        assertEquals(saved + "Chaves 24 Horas", mergeObservedChannels(saved, listOf("GLÓBO Nordeste HD", "Chaves 24 Horas")))
+        assertTrue(is24hChannel("Chaves 24 Horas"))
+        assertFalse(is24hChannel("Canal 124H"))
     }
 
     @Test fun keyOfAndAsciiStripAccentsAndPunctuation() {

@@ -83,16 +83,15 @@ internal fun chooseChannelLabel(requested: String, cachedBest: String?, visible:
     return visible.firstOrNull { keyOf(it) == requestedKey } ?: cachedBest
 }
 
-/** Reject a stalled scroll while the list still advertises more rows or is still on its first page. */
-internal fun liveScanReachedEnd(
-    canScrollForward: Boolean,
-    firstChannelNumber: Int?,
-    scannedCount: Int,
-    previousCount: Int,
-): Boolean {
-    return scannedCount > 0 && !canScrollForward &&
-        (firstChannelNumber != 1 || scannedCount >= previousCount)
+/** Merge a visible page without dropping saved channels or rebuilding the index on duplicate pages. */
+internal fun mergeObservedChannels(saved: List<String>, visible: List<String>): List<String> {
+    if (visible.isEmpty()) return saved
+    return normalizeChannelList(saved + visible)
 }
+
+private val CHANNEL_24H = Regex("""\b24\s*(?:h|hs|horas)\b""", RegexOption.IGNORE_CASE)
+
+internal fun is24hChannel(name: String): Boolean = CHANNEL_24H.containsMatchIn(name)
 
 /** True when [actual] alone is a match for [requested] under the same rules as [matchChannelName]. */
 internal fun channelNameMatches(requested: String, actual: String): Boolean =

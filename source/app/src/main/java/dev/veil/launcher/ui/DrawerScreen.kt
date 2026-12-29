@@ -75,11 +75,8 @@ fun DrawerScreen(state: LauncherState) {
         DrawerTab.FAVORITES -> state.pinnedApps
         else -> state.apps.filter { it.category == tab.category }
     }
-    val grid = rememberLazyGridState()
-    LaunchedEffect(tab) {
-        if (visibleApps.isNotEmpty()) grid.scrollToItem(0)
-    }
-    LaunchedEffect(Unit) {
+    val grid = androidx.compose.runtime.key(tab) { rememberLazyGridState() }
+    LaunchedEffect(state.apps.isNotEmpty()) {
         delay(60)
         runCatching { firstFocus.requestFocus() }
     }

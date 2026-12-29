@@ -16,12 +16,8 @@ import org.json.JSONObject
 /**
  * Makes the remote's Home button open Veil. It looks at the Home key and at which app's window comes
  * to the front (to catch other home screens, and to tell UniTVSync whether UniTV is in front).
- * All other keys pass through, except while a UniTV history sync or shortcut is running: the next
- * key stops it and brings Veil back.
- *
- * It also feeds Continue Watching ("This TV"): while UniTV is in front it reads the live channel name
- * and, after UniTV was used and Veil sits idle on Home, it briefly opens UniTV's history to read the
- * watched titles. The README (privacy section) describes what is read and sent.
+ * Other keys pass through and cancel a channel shortcut if one is still running.
+ * While the user is in UniTV, the service passively reads the visible channels and history.
  *
  * For the phone companion it can also type: only when a paired phone asks, it looks at the one text field
  * that has focus on the TV and puts the phone's text into it, and presses Back or Home. It reads nothing else.
@@ -66,27 +62,15 @@ class HomeButtonService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Set when a key press stopped a UniTV sync; its key-up is swallowed too. */
-    private var swallowedKey = 0
-
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_HOME) {
-            swallowedKey = 0
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                UniTVSync.onRemoteKey(homePressed = true)
+                UniTVSync.stopRequestedOpen()
                 goHome()
             }
             return true
         }
-        if (event.keyCode == swallowedKey && event.action == KeyEvent.ACTION_UP) {
-            swallowedKey = 0
-            return true
-        }
-        // Any other remote key while Veil briefly opens UniTV's history: stop and bring Veil right back.
-        if (event.action == KeyEvent.ACTION_DOWN && UniTVSync.onRemoteKey()) {
-            swallowedKey = event.keyCode
-            return true
-        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) UniTVSync.stopRequestedOpen()
         return false
     }
 

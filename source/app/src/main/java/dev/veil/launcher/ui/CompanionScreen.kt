@@ -73,8 +73,7 @@ fun CompanionScreen(state: LauncherState) {
                     Text("Pareamento pausado", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Too many wrong codes were tried, so the TV stopped accepting them. If that wasn't you, something " +
-                            "on your Wi-Fi may be guessing. Press Try again for a new code.",
+                        "A TV recebeu muitos códigos incorretos. Selecione Tentar novamente para gerar outro código.",
                         fontSize = 12.sp, lineHeight = 18.sp, color = Veil.Text.copy(alpha = 0.7f),
                     )
                     Spacer(Modifier.height(12.dp))

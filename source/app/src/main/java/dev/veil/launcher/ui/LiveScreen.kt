@@ -591,16 +591,16 @@ private fun LiveEmpty(state: LauncherState, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "Os canais do UniTV aparecem aqui sozinhos assim que a TV terminar a varredura — ela acontece enquanto a TV fica parada na Home.",
+            "Abra a lista de canais no UniTV. O Veil registra os canais conforme eles aparecem na tela.",
             fontSize = 12.sp, lineHeight = 17.sp, color = Veil.Text.copy(alpha = 0.68f), modifier = Modifier.widthIn(max = 520.dp),
         )
         Spacer(Modifier.height(16.dp))
         Pill(
-            onClick = state::findUniTvChannels24, modifier = Modifier.focusRequester(first),
+            onClick = state::openUniTvApp, modifier = Modifier.focusRequester(first),
             padding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
         ) {
             Icon(VeilIcons.Search, contentDescription = null, modifier = Modifier.size(12.dp))
-            Text("Buscar canais 24h", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Abrir UniTV", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

@@ -408,12 +408,16 @@ private val WATCH_NOW_HERO = WatchItem(isMovie = true, title = "Onde assistir", 
 private fun ContinueRow(state: LauncherState, firstFocus: FocusRequester, focusKey: (String) -> FocusRequester) {
     val local = state.service == Service.LOCAL
     val episodes = remember(state.items) { state.items.filterNot { it.category == "Canal" } }
-    val watchNowCard = WatchNow.enabled && WatchNow.titles.isNotEmpty()
+    val watchNowCard = WatchNow.enabled
+    val leadingMessage = !state.connected || episodes.isEmpty()
     val start = remember {
         val last = state.lastFocusKey
         when {
-            last == "watchnow" -> episodes.size
-            last?.startsWith("cw:") == true -> episodes.indexOfFirst { "cw:" + it.key == last }.coerceAtLeast(0)
+            last == "watchnow" && watchNowCard -> episodes.size + if (leadingMessage) 1 else 0
+            last?.startsWith("cw:") == true -> {
+                val requested = episodes.indexOfFirst { "cw:" + it.key == last }
+                if (requested < 0) 0 else requested + if (leadingMessage) 1 else 0
+            }
             else -> 0
         }
     }
@@ -428,13 +432,17 @@ private fun ContinueRow(state: LauncherState, firstFocus: FocusRequester, focusK
     ) {
         when {
             !state.connected -> item(key = "connect", contentType = "message") {
-                MessagePill("Conectar serviço", "Trakt, Simkl, MDBList ou WeTrakr", state::startConnect)
+                MessagePill(
+                    "Conectar serviço", "Trakt, Simkl, MDBList ou WeTrakr", state::startConnect,
+                    Modifier.focusRequester(firstFocus).remembered(state, "connect", focusKey),
+                )
             }
             episodes.isEmpty() -> item(key = "empty", contentType = "message") {
                 MessagePill(
                     if (state.loading) "Carregando…" else (state.error ?: "Nada em andamento"),
                     if (local) "Abra um app para começar." else "Busque novamente no " + state.service.title + ".",
                     { state.refreshWatching(force = true) },
+                    Modifier.focusRequester(firstFocus).remembered(state, "empty", focusKey),
                 )
             }
         }
@@ -443,7 +451,7 @@ private fun ContinueRow(state: LauncherState, firstFocus: FocusRequester, focusK
                 item = item,
                 onClick = { state.open(item) },
                 onLongClick = { state.watchSheet = item },
-                modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                modifier = Modifier.then(if (index == 0 && !leadingMessage) Modifier.focusRequester(firstFocus) else Modifier)
                     .remembered(state, "cw:" + item.key, focusKey)
                     .onFocusChanged { if (it.isFocused) { state.focused = item; state.focusedIndex = index } },
             )
@@ -460,8 +468,9 @@ private fun ContinueRow(state: LauncherState, firstFocus: FocusRequester, focusK
                 val titles = WatchNow.titles
                 val posters = remember(titles) { titles.mapNotNull { it.poster(185) }.take(3) }
                 val card by produceState<ImageBitmap?>(null, posters) { value = WatchNowArt.card(context, posters) }
-                Box(Modifier.size(67.dp, 42.dp)) {
-                    card?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.size(67.dp, 42.dp), contentAlignment = Alignment.Center) {
+                    if (card != null) card?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+                    else WatchFallback("")
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Onde assistir", fontSize = 12.sp, fontWeight = FontWeight.Bold)
