@@ -21,7 +21,11 @@ class Weather(context: Context) {
     data class Place(val name: String, val region: String, val lat: Double, val lon: Double, val country: String = "")
 
     private val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
-    private val defaultCity = BuildConfig.WEATHER_CITY.trim()
+    private val releaseDefault = if (BuildConfig.UPDATE_REPO.equals("edugrepo1-jpg/veil", ignoreCase = true)) {
+        // Municipality coordinates from IBGE's Parnamirim map, Pernambuco (2610400).
+        Place("Parnamirim, PE", "Pernambuco", -8.091, -39.578, "BR")
+    } else null
+    private val defaultCity = BuildConfig.WEATHER_CITY.trim().ifEmpty { releaseDefault?.name.orEmpty() }
 
     /**
      * °F or °C: chosen in the Veil menu; until then, what the weather location's country uses (not the TV's
@@ -29,7 +33,11 @@ class Weather(context: Context) {
      */
     var fahrenheit: Boolean
         get() = if (prefs.contains("fahrenheit")) prefs.getBoolean("fahrenheit", false)
-            else prefs.getString(if (hasOverride) "override_cc" else "cc", null) in FAHRENHEIT_REGIONS
+            else {
+                val country = if (hasOverride) prefs.getString("override_cc", null)
+                    else releaseDefault?.takeIf { it.name == defaultCity }?.country ?: prefs.getString("cc", null)
+                country in FAHRENHEIT_REGIONS
+            }
         set(value) { prefs.edit().putBoolean("fahrenheit", value).apply() }
 
     val hasOverride: Boolean get() = prefs.contains("override_name")
@@ -61,11 +69,12 @@ class Weather(context: Context) {
             )
         }.getOrNull() ?: return null
         if (code != 200) return null
-        val c = JSONObject(text).obj("current") ?: return null
+        val current = runCatching { JSONObject(text).obj("current") }.getOrNull() ?: return null
+        val temperature = current.optDouble("temperature_2m").takeIf { it.isFinite() } ?: return null
         return Now(
-            celsius = c.optDouble("temperature_2m"),
-            kind = kindOf(c.optInt("weather_code")),
-            isDay = c.optInt("is_day", 1) == 1,
+            celsius = temperature,
+            kind = kindOf(current.optInt("weather_code")),
+            isDay = current.optInt("is_day", 1) == 1,
             fahrenheit = fahrenheit,
         )
     }
@@ -82,6 +91,7 @@ class Weather(context: Context) {
             }
             return lat to lon
         }
+        releaseDefault?.takeIf { it.name == defaultCity }?.let { return it.lat to it.lon }
         // Default city → coordinates + country, cached so the lookup only happens once per city.
         if (prefs.getString("city", null) == defaultCity && prefs.contains("cc")) {
             return prefs.getFloat("lat", 0f).toDouble() to prefs.getFloat("lon", 0f).toDouble()

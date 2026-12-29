@@ -195,6 +195,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         prefs.edit().putBoolean("seasonal", seasonal).apply()
     }
     private var lastWeather = 0L
+    private var weatherJob: Job? = null
     private var lastStats = 0L
 
     /** Bumped every time Home is pressed, so the UI can move focus back to the start. */
@@ -607,7 +608,13 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (dnsResumeAt in 1..now && !dnsOn && !dnsBusy && dns.networkReady) changeDns(DnsAction.RESUME)
         if (weatherSource.enabled && now - lastWeather > 30 * 60_000) {
             lastWeather = now
-            scope.launch { withContext(Dispatchers.IO) { weatherSource.current() }?.let { weather = it; fahrenheit = it.fahrenheit; VeilCache.weather = it } }
+            weatherJob?.cancel()
+            weatherJob = scope.launch {
+                val result = withContext(Dispatchers.IO) { weatherSource.current() } ?: return@launch
+                weather = result.copy(fahrenheit = weatherSource.fahrenheit)
+                fahrenheit = weatherSource.fahrenheit
+                VeilCache.weather = weather
+            }
         }
         if (NextDnsStats.enabled && now - lastWeekly > 30 * 60_000) {
             lastWeekly = now
@@ -734,6 +741,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     private fun afterWeatherChange() {
+        weatherJob?.cancel()
         weatherPlace = weatherSource.placeName
         fahrenheit = weatherSource.fahrenheit
         weather = null
