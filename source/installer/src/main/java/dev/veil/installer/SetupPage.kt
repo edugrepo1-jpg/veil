@@ -89,7 +89,7 @@ fun SetupPage(url: String, onBack: () -> Unit, onDone: () -> Unit, openOutside: 
                             return true
                         }
                     }
-                    Trace.add("setup page: $url")
+                    Trace.add("Opening the TV setup page")
                     loadUrl(url)
                     web = this
                 }

@@ -29,11 +29,15 @@ class SetupServer(private val context: Context, private val state: LauncherState
 
     /** The address to open on the phone, or null if the TV has no IPv4 address on the network. */
     val url: String?
-        get() = lanAddress()?.let { "http://$it:$port/?k=$key" }
+        get() = if (running) lanAddress()?.let { "http://$it:$port/?k=$key" } else null
 
     fun start() {
         if (running) return
-        val s = (PORTS).firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() } ?: ServerSocket(0)
+        val s = PORTS.firstNotNullOfOrNull { p -> runCatching { ServerSocket(p) }.getOrNull() }
+            ?: runCatching { ServerSocket(0) }.getOrElse {
+                Log.w(TAG, "couldn't start phone setup", it)
+                return
+            }
         socket = s; port = s.localPort; running = true
         thread(name = "veil-setup", isDaemon = true) {
             while (running) {

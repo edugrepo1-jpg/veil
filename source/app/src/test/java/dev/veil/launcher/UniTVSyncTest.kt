@@ -1,5 +1,6 @@
 package dev.veil.launcher
 
+import dev.veil.launcher.data.WatchItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,6 +26,18 @@ class UniTVSyncTest {
         assertEquals(saved + "Chaves 24 Horas", mergeObservedChannels(saved, listOf("GLÓBO Nordeste HD", "Chaves 24 Horas")))
         assertTrue(is24hChannel("Chaves 24 Horas"))
         assertFalse(is24hChannel("Canal 124H"))
+    }
+
+    @Test fun directLinksRequireTheSameTitleAndEpisode() {
+        val movie = WatchItem(isMovie = true, title = "Ação", traktId = null, imdb = null, tmdb = null)
+        assertTrue(matchesUniTvProgram(movie, "Acao", null, null))
+        assertFalse(matchesUniTvProgram(movie, "Ação 2", null, null))
+        assertFalse(matchesUniTvProgram(movie, "Ação", "1", "3"))
+
+        val series = movie.copy(isMovie = false, season = 2, episode = 5)
+        assertTrue(matchesUniTvProgram(series, "Ação", "2", "5"))
+        assertFalse(matchesUniTvProgram(series, "Ação", "1", "5"))
+        assertFalse(matchesUniTvProgram(series, "Ação", "2", null))
     }
 
     @Test fun keyOfAndAsciiStripAccentsAndPunctuation() {

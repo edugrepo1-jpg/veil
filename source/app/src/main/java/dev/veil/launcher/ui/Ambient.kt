@@ -417,7 +417,7 @@ private fun clock(ms: Long): String {
 
 @Composable
 private fun ArtworkFace(items: List<WatchItem>) {
-    val withArt = remember(items) { items.filter { it.backdrop != null } }
+    val withArt = remember(items) { items.filter { it.backdrop != null || it.thumb != null || it.poster != null } }
     var index by remember(withArt) { mutableIntStateOf(0) }
     LaunchedEffect(withArt) {
         while (withArt.size > 1) {
@@ -428,12 +428,13 @@ private fun ArtworkFace(items: List<WatchItem>) {
     val item = withArt.getOrNull(index)
     Box(Modifier.fillMaxSize()) {
         Crossfade(targetState = item, animationSpec = tween(2500), label = "slides") { it ->
-            if (it?.backdrop != null) {
+            val art = it?.let { item -> item.backdrop ?: item.thumb ?: item.poster }
+            if (art != null) {
                 // Slow "Ken Burns" drift for each slide.
                 val zoom = remember { Animatable(1f) }
                 LaunchedEffect(Unit) { zoom.animateTo(1.09f, tween(17_000, easing = LinearEasing)) }
                 AsyncImage(
-                    model = it.backdrop, contentDescription = null, contentScale = ContentScale.Crop,
+                    model = art, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer(
                         scaleX = zoom.value, scaleY = zoom.value,
                         translationX = (zoom.value - 1f) * -260f,

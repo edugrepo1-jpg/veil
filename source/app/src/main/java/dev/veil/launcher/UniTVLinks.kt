@@ -41,6 +41,7 @@ internal object UniTVLinks {
 
     private fun resolve(context: Context, link: String): Intent? = runCatching {
         val intent = Intent.parseUri(link, Intent.URI_INTENT_SCHEME)
+        if (intent.action != Intent.ACTION_VIEW && intent.action != Intent.ACTION_MAIN) return null
         if (intent.selector != null || (intent.`package` != null && intent.`package` != PACKAGE) ||
             (intent.component != null && intent.component?.packageName != PACKAGE)
         ) return null

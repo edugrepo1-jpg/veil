@@ -281,12 +281,12 @@ object UniTVSync {
                 val target = channelTarget ?: return
                 // Only the exact label we tapped counts as opened (not any channel that merely contains the name).
                 val expected = channelPicked ?: target.name
-                if (onUnitv && root != null && keyOf(currentChannel(root).orEmpty()) == keyOf(expected)) {
+                if (root != null && keyOf(currentChannel(root).orEmpty()) == keyOf(expected)) {
                     Log.i(TAG, "opened requested live channel")
                     stopRequestedOpen()
                     return
                 }
-                if (onUnitv && root != null && !tappedItem && now - stepAt > 1_400L) {
+                if (root != null && !tappedItem && now - stepAt > 1_400L) {
                     findBy(root, ID_CHANNEL_LIST)?.let { list ->
                         val visible = collectById(list, ID_CHANNEL_NAME).filter { it.isVisibleToUser }
                         val labels = channelLabels(visible)

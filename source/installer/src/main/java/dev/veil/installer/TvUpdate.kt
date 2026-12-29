@@ -31,7 +31,7 @@ import java.net.URL
 object TvUpdate {
     private const val EVERY = 15 * 60_000L
 
-    class Offer(val version: String, val tvVersion: String, val notes: String)
+    class Offer(val version: String, val tvVersion: String, val notes: String, val repository: String)
 
     var offer by mutableStateOf<Offer?>(null)
     var working by mutableStateOf(false)
@@ -43,12 +43,13 @@ object TvUpdate {
     private fun prefs(c: Context) = c.getSharedPreferences("tv_update", Context.MODE_PRIVATE)
 
     /** The newest Veil release (tag, notes), from GitHub at most every 15 minutes. */
-    private fun latest(c: Context): Pair<String, String>? {
+    private fun latest(c: Context, repository: String): Pair<String, String>? {
         val p = prefs(c)
-        val tag = p.getString("tag", null)
+        val tag = p.getString("tag", null)?.takeIf { p.getString("repository", null) == repository }
         if (tag != null && System.currentTimeMillis() - p.getLong("checked", 0) < EVERY) return tag to p.getString("notes", "").orEmpty()
-        val r = runCatching { Net.latestVeil() }.getOrNull() ?: return tag?.let { it to p.getString("notes", "").orEmpty() }
-        p.edit().putString("tag", r.tag).putString("notes", r.notes).putLong("checked", System.currentTimeMillis()).apply()
+        val r = runCatching { Net.latestVeil(repository) }.getOrNull() ?: return tag?.let { it to p.getString("notes", "").orEmpty() }
+        p.edit().putString("repository", repository).putString("tag", r.tag)
+            .putString("notes", r.notes).putLong("checked", System.currentTimeMillis()).apply()
         return r.tag to r.notes
     }
 
@@ -79,15 +80,17 @@ object TvUpdate {
                 if (!s.optBoolean("official")) return@withContext null
                 val tv = s.optString("version")
                 val tvCode = Net.versionCode(tv) ?: return@withContext null
-                val (tag, notes) = latest(c) ?: return@withContext null
+                val repository = s.optString("updateRepo").ifBlank { Net.REPO }
+                val (tag, notes) = latest(c, repository) ?: return@withContext null
                 val newest = tag.removePrefix("v")
-                if ((Net.versionCode(tag) ?: 0) <= tvCode || newest == laterFor) null else Offer(newest, tv, notes)
+                if ((Net.versionCode(tag) ?: 0) <= tvCode || "$repository:$newest" == laterFor) null
+                else Offer(newest, tv, notes, repository)
             } } finally { asking = false }
             if (found != null && offer == null) { error = null; offer = found }
         }
     }
 
-    fun later() { offer?.let { laterFor = it.version }; offer = null }
+    fun later() { offer?.let { laterFor = "${it.repository}:${it.version}" }; offer = null }
 
     /** "Update TV": the TV downloads the update from GitHub and installs it (it may first need to look for it). */
     fun install(c: Context, scope: CoroutineScope) {
@@ -102,7 +105,7 @@ object TvUpdate {
                 if (!ready(status(url, token))) {
                     var s = status(url, token, JSONObject().put("do", "check"), 10_000)
                     var tries = 0
-                    while (!ready(s) && tries++ < 8) { Thread.sleep(1_500); s = status(url, token) }
+                    while (!ready(s) && tries++ < 8) { kotlinx.coroutines.delay(1_500); s = status(url, token) }
                     if (!ready(s)) return@withContext false
                 }
                 status(url, token, JSONObject().put("do", "install")) != null

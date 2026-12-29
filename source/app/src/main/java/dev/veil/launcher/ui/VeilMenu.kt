@@ -691,10 +691,12 @@ fun WeatherPicker(state: LauncherState) {
     val close = { state.weatherPicker = false; state.menuReturn = "weather" }
 
     LaunchedEffect(query) {
-        if (query.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
+        val term = query.trim()
+        results = emptyList()
+        searching = term.length >= 2
+        if (!searching) return@LaunchedEffect
         delay(350)
-        searching = true
-        results = withContext(Dispatchers.IO) { Weather.search(query) }
+        results = withContext(Dispatchers.IO) { Weather.search(term) }
         searching = false
     }
 

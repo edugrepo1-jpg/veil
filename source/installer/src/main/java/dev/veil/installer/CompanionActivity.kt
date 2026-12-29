@@ -254,10 +254,10 @@ private fun CompanionScreen(
         searching -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             CircularProgressIndicator(color = Lime)
             Spacer(Modifier.height(16.dp))
-            Text("Looking for Veil on this Wi-Fi…", color = Muted, fontSize = 15.sp)
+            Text("Procurando o Veil nesta rede…", color = Muted, fontSize = 15.sp)
         }
         b == null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("Couldn't find Veil", color = Txt, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("Veil não encontrado", color = Txt, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(
                 "Is this phone on the same Wi-Fi as the TV, and is the TV on? The companion needs an up-to-date Veil on the TV.",
@@ -320,7 +320,10 @@ private fun CompanionScreen(
                         web = this
                     }
                 },
-                onRelease = { it.destroy() },
+                onRelease = {
+                    if (web === it) web = null
+                    it.destroy()
+                },
             )
         }
     }

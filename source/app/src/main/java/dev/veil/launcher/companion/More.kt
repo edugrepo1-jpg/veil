@@ -196,6 +196,7 @@ internal object More {
             val free = runCatching { context.filesDir.usableSpace / 1_000_000 }.getOrDefault(-1)
             JSONObject()
                 .put("version", BuildConfig.VERSION_NAME).put("official", BuildConfig.OFFICIAL)
+                .put("updateRepo", BuildConfig.UPDATE_REPO)
                 .put("checking", state.updateChecking).put("lastCheck", state.lastUpdateCheck).put("autoCheck", state.updateCheck)
                 .put("birdyPatch", state.availableBirdyPatch)
                 .put("update", u?.let { JSONObject().put("title", it.title).put("notes", it.notes).put("canInstall", BuildConfig.OFFICIAL && it.apk != null) })

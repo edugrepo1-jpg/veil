@@ -33,11 +33,17 @@ object Net {
     }
 
     private val VERSION = Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
-    private fun code(tag: String) = VERSION.find(tag)?.destructured?.let { (a, b, c) -> a.toInt() * 10_000 + b.toInt() * 100 + c.toInt() }
+    private fun code(tag: String): Int? {
+        val parts = VERSION.matchEntire(tag)?.groupValues?.drop(1) ?: return null
+        val (major, minor, patch) = parts.map { it.toIntOrNull() ?: return null }
+        if (major !in 0..99_999 || minor !in 0..99 || patch !in 0..99) return null
+        return (major * 10_000 + minor * 100 + patch).takeIf { it > 0 }
+    }
 
     /** The highest-versioned published release, betas included (drafts are never listed). Not the installer's own releases. */
-    fun latestVeil(): Release {
-        val list = JSONArray(getText("https://api.github.com/repos/$REPO/releases?per_page=20"))
+    fun latestVeil(repository: String = REPO): Release {
+        require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(repository))
+        val list = JSONArray(getText("https://api.github.com/repos/$repository/releases?per_page=20"))
         val rel = (0 until list.length()).map { list.getJSONObject(it) }
             .filter { !it.optBoolean("draft") && code(it.optString("tag_name")) != null }
             .maxByOrNull { code(it.optString("tag_name"))!! } ?: throw java.io.IOException("There's no Veil release on GitHub yet.")
