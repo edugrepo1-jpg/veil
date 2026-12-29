@@ -163,9 +163,18 @@ class Installer(private val context: Context) {
     }
 
     fun manualAddress(address: String) {
-        val m = Regex("""^\s*([0-9.]+):(\d+)\s*$""").find(address)
-        if (m == null) { set { it.copy(note = "Type it like 192.168.x.x:37123") }; return }
-        set { it.copy(pairWith = Found("TV", m.groupValues[1], m.groupValues[2].toInt()), note = null) }
+        val m = Regex("""^\s*([0-9.]+):(\d+)\s*$""").matchEntire(address)
+        val host = m?.groupValues?.get(1)
+        val port = m?.groupValues?.get(2)?.toIntOrNull()
+        val parts = host?.split('.').orEmpty()
+        if (host == null || parts.size != 4 ||
+            parts.any { it.toIntOrNull()?.let { n -> n in 0..255 } != true } ||
+            port == null || port !in 1..65535
+        ) {
+            set { it.copy(pairWith = null, note = "Digite o IP e a porta exibidos na TV. Exemplo: 192.0.2.10:37123") }
+            return
+        }
+        set { it.copy(pairWith = Found("TV", host, port), note = null) }
     }
 
     fun pair(code: String) {

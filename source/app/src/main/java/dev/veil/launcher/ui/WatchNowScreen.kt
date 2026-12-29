@@ -149,8 +149,13 @@ fun WatchNowScreen(state: LauncherState) {
     var refreshTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(refreshTick) {
         if (rows.isEmpty()) loadingRows = true
-        val fetched = runCatching { withContext(Dispatchers.IO) { WatchNow.rows(force = refreshTick > 0) } }
-            .getOrElse { WatchNow.cachedRows }
+        val fetched = try {
+            WatchNow.rows(force = refreshTick > 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            WatchNow.cachedRows
+        }
         rows = fetched
         loadingRows = false
     }
@@ -293,7 +298,13 @@ fun WatchNowScreen(state: LauncherState) {
                         onOpen = { t ->
                             val d = details[t.key]?.detail
                             val first = d?.availability?.installed?.firstOrNull()
-                            if (d != null && first != null) state.openOnStore(d.title, first)
+                            when {
+                                d != null && first != null -> state.openOnStore(d.title, first)
+                                d?.availability != null && hasProviders -> downToAction?.invoke()
+                                ui?.failed == true -> downToAction?.invoke()
+                                ui?.loading == true || d == null -> state.showToast("Buscando onde assistir…")
+                                else -> state.showToast("Nenhum serviço de streaming disponível para este título.")
+                            }
                         },
                         onDown = downToAction,
                         onUp = downToAction,

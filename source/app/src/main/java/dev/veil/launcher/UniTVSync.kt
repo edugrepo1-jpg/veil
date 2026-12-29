@@ -380,6 +380,7 @@ object UniTVSync {
     }
 
     fun stopRequestedOpen() {
+        if (step == Step.IDLE) return
         channelTarget = null
         channelPicked = null
         step = Step.IDLE

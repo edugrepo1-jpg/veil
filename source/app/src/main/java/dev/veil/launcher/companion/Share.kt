@@ -40,7 +40,10 @@ internal object Share {
             }
             return null
         }
-        TMDB.find(link)?.let { m -> return fromTmdb(m.groupValues[1] == "movie", m.groupValues[2].toInt()) }
+        TMDB.find(link)?.let { m ->
+            val id = m.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+            return fromTmdb(m.groupValues[1] == "movie", id)
+        }
         TRAKT.find(link)?.let { m ->
             val movie = m.groupValues[1] == "movies"
             val (code, body) = Http.call(
@@ -64,7 +67,10 @@ internal object Share {
             if (!Regex("""^/[A-Za-z0-9/_-]*$""").matches(path) || path.length > 200) return null
             val (code, html) = Http.call("GET", "https://$host$path")
             if (code != 200) return null
-            TMDB.find(html)?.let { m -> return fromTmdb(m.groupValues[1] == "movie", m.groupValues[2].toInt()) }
+            TMDB.find(html)?.let { m ->
+                val id = m.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+                return fromTmdb(m.groupValues[1] == "movie", id)
+            }
             IMDB.find(html)?.let { m -> return resolve("https://www.imdb.com/title/${m.groupValues[1]}/", state) }
         }
         return null
