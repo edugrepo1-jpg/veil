@@ -225,7 +225,7 @@ fun WatchNowScreen(state: LauncherState) {
     val detailTitle = ui?.detail?.title
     val shown = detailTitle?.let { title ->
         val genres = selectedNow?.genres.orEmpty().ifEmpty { title.genres }
-        if (genres == title.genres) title else title.copy(genres = genres)
+        if (genres == title.genres) title else title.copy(genreNames = genres)
     } ?: selectedNow
     val availability = ui?.detail?.availability
     val backdropUrl = shown?.backdrop(1280)

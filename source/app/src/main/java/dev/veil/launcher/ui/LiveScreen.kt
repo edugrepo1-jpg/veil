@@ -520,7 +520,7 @@ private fun LiveSpotlight(channel: LiveChannel, modifier: Modifier = Modifier) {
                     QualityBadge(q)
                 }
             }
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (logo != null) {
                     Image(
                         painter = painterResource(logo), contentDescription = null, contentScale = ContentScale.Fit,
@@ -528,11 +528,11 @@ private fun LiveSpotlight(channel: LiveChannel, modifier: Modifier = Modifier) {
                     )
                 } else {
                     val markSp = liveSpotlightMarkSp(channel.mark)
-                    Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             channel.mark, fontSize = markSp.sp, lineHeight = (markSp * 1.04f).sp,
                             fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.0).sp, color = Color(0xFFF7F8FA),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         channel.sub?.let { sub ->
                             Spacer(Modifier.height(9.dp))

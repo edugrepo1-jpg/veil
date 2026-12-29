@@ -77,6 +77,7 @@ object UniTVSync {
     private var lastPrint = ""
     private var unchanged = 0
     private var tappedItem = false
+    private var leftFullscreen = false
 
     fun attach(service: HomeButtonService) {
         svc = service
@@ -236,6 +237,7 @@ object UniTVSync {
         lastPrint = ""
         unchanged = 0
         tappedItem = false
+        leftFullscreen = false
         commitChannel()
         val launch = service.packageManager.getLeanbackLaunchIntentForPackage(PKG)
             ?: service.packageManager.getLaunchIntentForPackage(PKG)
@@ -275,7 +277,7 @@ object UniTVSync {
             }
             Step.FIND_CHANNEL -> {
                 if (root != null) findChannel(s, root, now)
-                if (step == Step.FIND_CHANNEL && now - stepAt > 45_000L) fail()
+                if (step == Step.FIND_CHANNEL && now - stepAt > 75_000L) fail()
             }
             Step.VERIFY_CHANNEL -> {
                 val target = channelTarget ?: return
@@ -294,10 +296,10 @@ object UniTVSync {
                         val node = visible.firstOrNull {
                             matched != null && keyOf(clean(it.text?.toString().orEmpty())) == keyOf(matched)
                         }
-                        if (node != null) { tappedItem = true; channelPicked = matched; tapNode(s, node) }
+                        if (node != null) { tappedItem = true; channelPicked = matched; clickNode(s, node) }
                     }
                 }
-                if (now - stepAt > 8_000L) fail()
+                if (now - stepAt > 15_000L) fail()
             }
         }
     }
@@ -305,36 +307,42 @@ object UniTVSync {
     private fun findChannel(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
         if (now < nextChannelScan) return
         nextChannelScan = now + 650L
-        val list = findBy(root, ID_CHANNEL_LIST)
+        val target = channelTarget ?: return
+        val currentKey = keyOf(currentChannel(root).orEmpty())
+        if (currentKey.isNotEmpty() &&
+            (currentKey == keyOf(target.name) || currentKey == target.cachedBest?.let(::keyOf))
+        ) {
+            Log.i(TAG, "requested live channel is already playing")
+            stopRequestedOpen()
+            return
+        }
+        val list = findBy(root, ID_CHANNEL_LIST)?.takeIf { it.isVisibleToUser }
         if (list == null) {
-            findBy(root, ID_TABS)?.let { tabs ->
-                collectById(tabs, "$PKG:id/mTextTitle").firstOrNull { it.text?.toString() == "TV" }
-                    ?.let { if (!it.isSelected) clickNode(s, it) }
+            val fullscreen = findBy(root, ID_FULLSCREEN_CHANNEL)
+            if (fullscreen?.isVisibleToUser == true && !leftFullscreen) {
+                leftFullscreen = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            } else {
+                findBy(root, ID_TABS)?.let { tabs ->
+                    collectById(tabs, "$PKG:id/mTextTitle")
+                        .firstOrNull { it.isVisibleToUser && it.text?.toString() == "TV" }
+                        ?.let { if (!it.isSelected && it.parent?.isSelected != true) clickNode(s, it) }
+                }
             }
             return
         }
-        val target = channelTarget
         val visible = collectById(list, ID_CHANNEL_NAME).filter { it.isVisibleToUser }
         val labels = channelLabels(visible)
-        val matched = target?.let { chooseChannelLabel(it.name, it.cachedBest, labels) }
-        if (target != null) {
-            // "Already playing" only when the current channel is the chosen target label (or the exact
-            // requested name), not just any channel that contains the requested words.
-            val current = currentChannel(root).orEmpty()
-            val already = (matched != null && keyOf(current) == keyOf(matched)) ||
-                keyOf(current) == keyOf(target.name)
-            if (already) {
-                Log.i(TAG, "requested live channel is already playing")
-                stopRequestedOpen()
-                return
-            }
+        val matched = chooseChannelLabel(target.name, target.cachedBest, labels)
+        if (matched != null && currentKey == keyOf(matched)) {
+            stopRequestedOpen()
+            return
         }
         if (matched != null) {
             val found = visible.firstOrNull { keyOf(clean(it.text?.toString().orEmpty())) == keyOf(matched) }
             if (found != null) {
                 // A dispatched gesture only confirms delivery. Verify playback and retry on the label if needed.
                 channelPicked = matched
-                clickNode(s, found)
+                if (!tapNode(s, found) && !clickNode(s, found)) return
                 tappedItem = false
                 step = Step.VERIFY_CHANNEL
                 stepAt = now
