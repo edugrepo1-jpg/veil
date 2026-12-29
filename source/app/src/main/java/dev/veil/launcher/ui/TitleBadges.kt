@@ -3,6 +3,7 @@
 package dev.veil.launcher.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,8 +35,8 @@ import androidx.tv.material3.Text
 import java.util.Locale
 
 /** TMDB's rating colours: dark green track, bright green arc. */
-private val TmdbTrack = Color(0xFF204529)
-private val TmdbArc = Color(0xFF21D07A)
+private val TmdbTrack = Color(0xFF193A2D)
+private val TmdbArc = Color(0xFF54DB9C)
 
 /**
  * TMDB-style percentage ring: dark green disc, bright green arc proportional to [percent] (0..100) and the
@@ -58,10 +60,11 @@ internal fun RatingRing(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val side = this.size.minDimension
-            val stroke = (side * 0.115f).coerceAtLeast(2.dp.toPx())
+            val stroke = 2.dp.toPx().coerceAtMost(side * 0.15f)
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val radius = (side - stroke) / 2f
-            drawCircle(color = trackColor, radius = side / 2f, center = center)
+            if (radius <= 0f) return@Canvas
+            drawCircle(color = trackColor, radius = radius, center = center, style = Stroke(width = stroke))
             if (pct > 0) {
                 drawArc(
                     color = arcColor,
@@ -89,7 +92,7 @@ internal fun RatingRing(
 }
 
 /**
- * [RatingRing] with the required textual "TMDB" credit beside it. Compact (26 dp ring) in every screen that
+ * [RatingRing] with the required textual "TMDB" credit beside it. Compact (30 dp ring) in every screen that
  * uses it today: the Home hero and the "Onde assistir" detail panel. The larger 36 dp ring (non-compact) is
  * kept for a larger header layout that no screen uses at the moment.
  */
@@ -100,15 +103,20 @@ internal fun TmdbScore(
     compact: Boolean = true,
 ) {
     val pct = percent.coerceIn(0, 100)
+    val shape = RoundedCornerShape(50)
     Row(
-        modifier.clearAndSetSemantics { contentDescription = "Avaliação TMDB $pct por cento" },
+        modifier.clearAndSetSemantics { contentDescription = "Avaliação TMDB $pct por cento" }
+            .clip(shape)
+            .background(Veil.GlassStrong)
+            .border(1.dp, Veil.Line, shape)
+            .padding(start = 4.dp, end = 9.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         RatingRing(
             percent = pct,
-            size = if (compact) 26.dp else 36.dp,
-            fontSize = if (compact) 8.5.sp else 11.sp,
+            size = if (compact) 30.dp else 36.dp,
+            fontSize = if (!compact) 11.sp else if (pct == 100) 9.sp else 10.5.sp,
         )
         Text(
             "TMDB",

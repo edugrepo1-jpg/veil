@@ -43,18 +43,17 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   - Texto: `#F4F5F7`; tinta sobre branco/foco: `#111318`.
   - `Sheet` (painéis/menus): mistura do fundo do tema com 10% de branco, **alpha 0.93** (vidro fosco).
   - `Glass` = branco 8%; `GlassStrong` = branco 12%; `Line` (bordas finas) = branco 16%.
-  - Fundo do Onde assistir: `#07080B`; pôster/tile: `#1A1D24`/`#232731`; pílula de provedor: fundo `#0B0D12`
-    (instalado) ou `#0B0D12` a 90% (não instalado), foco `#1B1F29`, borda `Veil.Accent` 58% (instalado) /
-    `Veil.Line` (não instalado) / branco 2 dp (foco); wordmark não instalado prata `#A9AFBA` (foco `#E2E6EC`);
-    tiles do Drawer: `#22252C` (foco `#2C3038`); tiles de apps na Loja usam o mesmo padrão.
+  - Fundo do Onde assistir: `#07080B`; pôster/tile: `#1A1D24`/`#232731`. As pílulas de provedor usam um
+    fundo escuro inspirado na marca, logo nas cores originais e borda branca de 2 dp quando focadas.
+    Tiles do Drawer: `#22252C` (foco `#2C3038`); tiles de apps na Loja usam o mesmo padrão.
 - **Uso do acento** (cor do tema, ou da arte quando "Cores da capa" está ligado):
-  - Permitido em: kickers (`CONTINUAR`, `FILME`, `SÉRIE`), barra de progresso, borda fina (1 dp, 58%) das
+  - Permitido em: kickers (`CONTINUAR`, `FILME`, `SÉRIE`), barra de progresso, borda fina (1 dp, 62%) das
     pílulas de provedor instaladas no Onde assistir, chip `ATIVO`, números/realces de estatística, anel do
     tema selecionado/seleção de chip, ponto de novidade, `NOVO`.
   - **Nunca** como cor de texto corrido, fundo grande ou foco. Foco é sempre inversão branco/preto.
 - **Hierarquia por alpha** (sobre `Veil.Text`): primário 1.0; secundário 0.82–0.92; terciário 0.55–0.70;
   legenda/atribuição 0.68; dica 0.45–0.55. Texto dentro de pill/linha usa `dimColor()` = alpha 0.72 do conteúdo.
-- **TMDB**: anel com trilho `#204529`, arco `#21D07A` (verde), porcentagem em `Veil.Text` ExtraBold.
+- **TMDB**: anel com trilho `#193A2D`, arco `#54DB9C` (verde), porcentagem em `Veil.Text` ExtraBold.
   Classificação etária: quadrado com borda 1 dp branco 50%, raio 3 dp, mínimo 18 dp, texto 9.5 sp Bold.
   Gêneros: 11.5 sp Medium, branco 86%, separados por ` · `.
 
@@ -74,12 +73,10 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - **Corpo**:
   - Home hero: metadados 14 sp/18 (branco 90%); barra + texto de progresso 13 sp/16 (86%); sinopse 12 sp/15
     (84%), **máx. 4 linhas**, ellipsis; gêneros 11.5 sp Medium.
-  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 26 dp + `TMDB`
+  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 30 dp + `TMDB`
     10 sp SemiBold (78%); sinopse 11 sp/14 (82%), **máx. 2 linhas**; estado/mensagem 11–11.5 sp SemiBold (88%).
-  - Pílulas de provedor (Onde assistir): **só logo/wordmark, sem texto** — wordmark 19 dp de altura (máx.
-    108 dp de largura) ou logo TMDB 22 dp dentro de cápsula de 44 dp (ver §7.2). Não existem mais nome
-    11.5 sp, selo `Você tem`, sublinha `Abrir no …`, nem rótulos/valores de grupo (`ASSINATURA`, `GRÁTIS`,
-    `COM ANÚNCIOS`, `ALUGAR`, `COMPRAR`).
+  - Pílulas de provedor (Onde assistir): cápsula de 46 dp com a marca em cores. Wordmark de até 24 dp de
+    altura por 108 dp de largura, ou ícone de 32 dp. O nome é exibido quando falta a imagem da marca.
   - Pílula `Indisponível`: texto 12 sp SemiBold (branco 80%) + cadeado 13 dp (branco 55%), estática e não focável.
   - Rodapé de atribuição: 9 sp / 11, branco 68%, 1 linha, ellipsis.
 - **Pills e botões**: rótulo 11.5–12 sp SemiBold/Bold (apps 11.5 SemiBold; "Onde assistir" 12 Bold;
@@ -118,10 +115,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - **Regra de foco**: foco nunca usa a cor de acento. É inversão (fundo branco + texto escuro) em pills,
   botões, linhas de menu e ações; ou anel branco + leve escala em mídia (pôster, tile, círculo, pílula de
   provedor). Seleção é estado separado (acento/check/borda), sem preenchimento branco.
-- **Exceção — pílulas de provedor (Onde assistir)**: o foco **não** inverte para branco (apagaria o wordmark).
-  É anel branco 2 dp + container `#1B1F29` + escala 1.03 + glow preto 14 dp (em `lite`/still: só anel +
-  container, sem escala/glow). O wordmark mantém as cores oficiais (instalado) ou a prata (não instalado, que
-  clareia de `#A9AFBA` para `#E2E6EC`).
+- **Pílulas de provedor (Onde assistir)**: foco indicado pelo anel branco de 2 dp, com escala 1,03
+  em aparelhos que suportam animação. O fundo e as cores da marca permanecem legíveis no foco.
 - **Nada não acionável pode receber foco** (pílula `Indisponível`, mensagens de estado, textos). Todo item
   focável precisa de estado de foco visível e inconfundível a ≥ 2 m. As pílulas de provedor — instaladas **e**
   não instaladas — são acionáveis e focáveis (OK abre o app ou a página da Play Store).
@@ -188,7 +183,7 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   2. logo (até 104 dp de altura, 440 dp de largura, alinhado embaixo à esquerda) ou título 40–48 sp ExtraBold
      (até 2 linhas);
   3. linha classificação + gêneros (quadrado 18 dp + gêneros 11.5 sp);
-  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`) + anel TMDB compacto de 26 dp + `TMDB`
+  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`) + anel TMDB compacto de 30 dp + `TMDB`
      10 sp, inline à esquerda;
   5. linha de progresso (barra 132 dp × 2.5 dp) + tempo restante 13 sp;
   6. sinopse 12 sp/15 (84%), até 4 linhas.
@@ -209,28 +204,17 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   1. kicker `FILME`/`SÉRIE` 10.5 sp Bold acento (tracking 1.4);
   2. logo (até 36 dp de altura / 300 dp) ou título 32 sp/32 ExtraBold (−1.1) até 2 linhas;
   3. **uma única linha** de metadados à esquerda: ano 12.5 sp SemiBold, `·`, quadrado de classificação +
-     gêneros, e o anel TMDB **compacto (26 dp) + `TMDB` 10 sp inline**;
+     gêneros, e o anel TMDB **compacto (30 dp) + `TMDB` 10 sp inline**;
   4. sinopse 11 sp/14 (82%), até 2 linhas (sempre 2; a fileira de pílulas tem altura fixa);
   5. `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3); 1 dp; fileira única de pílulas de provedor (`LazyRow`,
      gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base, recuada 4 dp para a 1ª
      pílula alinhar na coluna de 48 dp; fade lateral de 44 dp quando há rolagem e animações ligadas);
-  6. **pílulas de provedor**: todos os provedores que têm o título no Brasil numa única fileira — **instalados
-     primeiro (coloridos), depois os não instalados (cinza)** —, um por loja, sem duplicatas (ex.: Netflix +
-     Netflix com anúncios; Max + HBO Max Amazon Channel), sem grupos/rótulos (`ASSINATURA`, `GRÁTIS`,
-     `COM ANÚNCIOS`, `ALUGAR`, `COMPRAR`), sem nomes, selos ou sublinhas em texto:
-     - cápsula horizontal de **44 dp** de altura, raio 50%, padding horizontal 18 dp, largura conforme o logo;
-       dentro **só** o wordmark oficial do app (19 dp de altura, máx. 108 dp de largura) ou, sem wordmark
-       local, o logo TMDB do provedor (22 dp, sem nome; cinza dessaturado com alpha 0,62 se não instalado) ou,
-       em último caso, um disco monograma neutro;
-     - **instalado**: fundo `#0B0D12`, borda 1 dp `Veil.Accent` 58%, wordmark nas cores oficiais;
-     - **não instalado**: fundo `#0B0D12` a 90%, borda 1 dp `Veil.Line` (branco 16%), wordmark em prata
-       `#A9AFBA` (tint SrcIn; no foco `#E2E6EC`); continua focável e acionável (OK → página do app na Play Store);
-     - **foco** (ambos): anel branco 2 dp + container `#1B1F29` + escala 1.03 + glow preto 14 dp (em
-       `lite`/still: só anel + container); nunca inverte para branco, para o logo manter cor/legibilidade;
-       som de foco 0,94;
-     - OK abre o app instalado ou a página da Play Store (`openOnStore`; a UI não decide app × loja);
-       `contentDescription`: `Abrir <nome>` (instalado) / `Instalar <nome> na Play Store` (não instalado);
-     - navegação: LEFT trava na 1ª pílula e RIGHT na última (não sobe para a TopBar); DOWN volta ao pôster em
+  6. **Pílulas de provedor**: uma única fileira com serviços instalados primeiro. Cada pílula tem 46 dp
+     de altura, raio 50%, largura de 84 a 142 dp e fundo escuro da família cromática da marca.
+     - O wordmark oficial ocupa o centro. Na falta dele, o botão usa o ícone instalado ou o logo do catálogo.
+     - A cor do acento na borda fina identifica o app instalado. O anel branco de 2 dp indica o foco.
+     - OK abre o app ou a página correspondente na Play Store. O leitor de tela identifica a ação e a marca.
+     - Navegação: LEFT trava na 1ª pílula e RIGHT na última (não sobe para a TopBar); DOWN volta ao pôster em
        foco; OK no pôster continua abrindo o primeiro app instalado do título, se houver;
   7. **sem provedores** (nenhuma loja no Brasil): pílula estática `Indisponível` (cadeado 13 dp + texto 12 sp
      SemiBold branco 80%, fundo `#0B0D12` 90%, borda 1 dp `Veil.Line`, mesma altura de 44 dp), **não focável**

@@ -8,8 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.view.KeyEvent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -54,8 +52,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -97,26 +93,11 @@ import kotlinx.coroutines.withContext
 private val NOW_EDGE = 48.dp
 private val NOW_BG = Color(0xFF07080B)
 
-// Provider pills: dark capsules shaped like the streaming apps' own logo buttons (horizontal, fully rounded,
-// thin border, only the wordmark inside). Installed apps keep the official colours and an accent rim; the
-// others show the wordmark in silver on a quieter rim. Both are focusable (OK opens the app or the Play Store).
-private val PILL_HEIGHT = 44.dp
-private val PILL_LOGO_HEIGHT = 19.dp
-private val PILL_LOGO_MAX_W = 108.dp
-private val PILL_ICON = 22.dp
-private val PILL_PAD_H = 18.dp
+private val PILL_HEIGHT = 46.dp
 private val PILL_GAP = 10.dp
-private val PILL_ROOM = 4.dp // horizontal room so the focused pill's 1.03x scale and 2 dp ring are never clipped
-private const val PILL_FOCUS_SCALE = 1.03f
-private val PILL_BG = Color(0xFF0B0D12) // the standard's provider logo tile colour (§2)
-private val PILL_BG_DIM = Color(0xE60B0D12) // not installed: the same tile, a hair translucent
-private val PILL_BG_FOCUSED = Color(0xFF1B1F29)
-private val WORDMARK_SILVER = Color(0xFFA9AFBA)
-private val WORDMARK_SILVER_FOCUSED = Color(0xFFE2E6EC)
-
-// TMDB provider logos are opaque square tiles; the not-installed pill desaturates them (and lowers alpha in
-// ProviderMark) instead of a SrcIn tint, which would turn the whole tile into a flat silver square.
-private val GRAY_LOGO = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+private val PILL_ROOM = 4.dp
+private val PILL_BG_DIM = Color(0xE60B0D12)
+private val PILL_SHAPE = RoundedCornerShape(50)
 
 /** TMDB's required notice; the footer shows it after the [WatchNow.ATTRIBUTION] credit ("Dados via JustWatch · TMDB"). */
 private const val TMDB_NOTICE = "Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB."
@@ -134,7 +115,7 @@ private data class DetailUi(
 /**
  * "Onde assistir" (Google TV style): a full-bleed backdrop of the focused title, its title/logo, year, rating,
  * genres and synopsis, and where to watch it in Brazil — every store that carries the title as one row of logo
- * pills, installed apps first in colour, the rest in silver (OK opens the app or its Play Store page). A row of
+ * pills, installed apps first, all with their original colours (OK opens the app or its Play Store page). A row of
  * catalogue posters runs along the bottom; Left/Right changes the title, Up/Down moves between the row and the
  * provider pills, OK on a poster opens the title's first installed app, Back returns to Home.
  */
@@ -492,6 +473,7 @@ private fun ProviderArea(
                     }
                     ProviderPill(
                         provider = provider,
+                        appIcon = state.apps.firstOrNull { it.pkg == provider.pkg }?.icon,
                         onClick = { state.openOnStore(title, provider) },
                         modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstAction) else Modifier)
                             .then(trap)
@@ -586,130 +568,88 @@ private fun matchKey(name: String): String =
         .replace(Regex("[^a-z0-9]+"), " ")
         .trim()
 
-/**
- * One provider as a dark capsule holding only its wordmark — the streaming apps' own logo-button shape
- * (44 dp tall, fully rounded, hairline rim, logo 19 dp high; width follows the logo). Installed apps show
- * the official colours with the theme accent as a thin rim (the old "Você tem" cue, now without any text);
- * the others show the wordmark in silver on a quieter rim. Focus is always the standard 2 dp white ring
- * plus a subtle scale-up and glow (no white fill, so the logo keeps its colours/legibility). Both kinds
- * are focusable: OK opens the app or the Play Store page (the screen never decides which — [LauncherState.openOnStore]).
- */
+/** Whole-pill brand surface. The focus ring stays visible without changing the original logo colours. */
 @Composable
-private fun ProviderPill(provider: WatchNow.Provider, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val lite = Config.lite
-    val installed = provider.installed
-    var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(50)
-    val scale by animateFloatAsState(
-        if (focused && !lite) PILL_FOCUS_SCALE else 1f, tween(140), label = "pill-scale",
-    )
-    val ringColor by animateColorAsState(
-        when {
-            focused -> Color.White
-            installed -> Veil.Accent.copy(alpha = 0.58f)
-            else -> Veil.Line
-        },
-        tween(140), label = "pill-ring-color",
-    )
-    val container by animateColorAsState(
-        when {
-            focused -> PILL_BG_FOCUSED
-            installed -> PILL_BG
-            else -> PILL_BG_DIM
-        },
-        tween(140), label = "pill-container",
-    )
-    val ringWidth by animateDpAsState(if (focused) 2.dp else 1.dp, tween(140), label = "pill-ring-width")
-    val label = if (installed) "Abrir ${provider.name}" else "Instalar ${provider.name} na Play Store"
+private fun ProviderPill(
+    provider: WatchNow.Provider,
+    appIcon: ImageBitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val slug = remember(provider.id, provider.name) { providerWordmarkSlug(provider.id, provider.name) }
+    val surface = when (slug) {
+        "netflix" -> Color(0xFF210D11)
+        "primevideo", "disneyplus", "paramountplus" -> Color(0xFF10213A)
+        "max" -> Color(0xFF171935)
+        "globoplay" -> Color(0xFF31171E)
+        "crunchyroll", "looke" -> Color(0xFF301D13)
+        "youtube" -> Color(0xFF261517)
+        "clarotv" -> Color(0xFF30161E)
+        "plutotv" -> Color(0xFF252218)
+        else -> Color(0xFF1A1E26)
+    }
+    val action = if (provider.installed) "Abrir ${provider.name}" else "Ver ${provider.name} na Play Store"
     Surface(
         onClick = { Sfx.select(); onClick() },
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .semantics(mergeDescendants = true) { contentDescription = label }
-            .focusSound(0.94f)
-            .onFocusChanged { focused = it.isFocused },
-        shape = ClickableSurfaceDefaults.shape(shape),
+            .semantics(mergeDescendants = true) { contentDescription = action }
+            .focusSound(0.94f),
+        shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = container, contentColor = Veil.Text,
-            focusedContainerColor = container, focusedContentColor = Veil.Text,
-            pressedContainerColor = PILL_BG_FOCUSED, pressedContentColor = Veil.Text,
+            containerColor = surface, contentColor = Veil.Text,
+            focusedContainerColor = surface, focusedContentColor = Veil.Text,
+            pressedContainerColor = surface, pressedContentColor = Veil.Text,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(ringWidth, ringColor), shape = shape),
-            focusedBorder = Border(BorderStroke(ringWidth, ringColor), shape = shape),
+            border = Border(
+                BorderStroke(1.dp, if (provider.installed) Veil.Accent.copy(alpha = 0.62f) else Veil.Line),
+                shape = PILL_SHAPE,
+            ),
+            focusedBorder = Border(BorderStroke(2.dp, Veil.Text), shape = PILL_SHAPE),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = if (lite) Glow.None else Glow(elevationColor = Color.Black.copy(alpha = 0.55f), elevation = 14.dp),
-        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (Config.stillHomeArt) 1f else 1.03f),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
     ) {
-        Row(
-            Modifier.height(PILL_HEIGHT).padding(horizontal = PILL_PAD_H),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        Box(
+            Modifier.height(PILL_HEIGHT).widthIn(min = 84.dp, max = 142.dp).padding(horizontal = 13.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            ProviderMark(provider, focused)
+            ProviderMark(provider, slug, appIcon)
         }
     }
 }
 
-/**
- * What sits inside the capsule: the store's bundled wordmark when there is one (`provider_wordmark_<slug>`),
- * else TMDB's provider logo, else a neutral monogram disc. Never the store's name as text. Installed apps
- * keep the official colours; the others are tinted silver (a brighter silver while focused) — or, for the
- * opaque TMDB square logos, desaturated and dimmed.
- */
 @Composable
-private fun ProviderMark(provider: WatchNow.Provider, focused: Boolean) {
-    val context = LocalContext.current
-    val wordmark = remember(provider.id, provider.name) {
-        providerWordmarkSlug(provider.id, provider.name)?.let(::bundledWordmark) ?: 0
-    }
+private fun ProviderMark(provider: WatchNow.Provider, slug: String?, appIcon: ImageBitmap?) {
+    val wordmark = slug?.let(::bundledWordmark) ?: 0
     if (wordmark != 0) {
-        // Transparent wordmark PNGs: a SrcIn tint turns the official colours into a clean silver silhouette.
-        val tint = when {
-            provider.installed -> null
-            focused -> ColorFilter.tint(WORDMARK_SILVER_FOCUSED)
-            else -> ColorFilter.tint(WORDMARK_SILVER)
-        }
         Image(
-            painter = painterResource(wordmark), contentDescription = null, contentScale = ContentScale.Fit,
-            colorFilter = tint, modifier = Modifier.height(PILL_LOGO_HEIGHT).widthIn(max = PILL_LOGO_MAX_W),
+            painter = painterResource(wordmark),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(24.dp).widthIn(max = 108.dp),
         )
-        return
-    }
-    val url = provider.logo("w185")
-    val request = remember(url) { url?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() } }
-    if (request != null) {
-        // Opaque square TMDB logo: grayscale + lower alpha when the app is not installed, so the tile and its
-        // glyph stay recognisable in gray instead of becoming a flat silver block.
-        AsyncImage(
-            model = request, contentDescription = null, contentScale = ContentScale.Fit,
-            colorFilter = if (provider.installed) null else GRAY_LOGO,
-            modifier = Modifier.size(PILL_ICON).graphicsLayer {
-                alpha = if (provider.installed) 1f else if (focused) 0.92f else 0.62f
-            },
-        )
-        return
-    }
-    // Defensive: TMDB gave neither a wordmark nor a logo — a neutral monogram disc instead of the store name.
-    Box(
-        Modifier.size(PILL_ICON).clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = if (focused) 0.22f else 0.12f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            provider.name.trim().take(1).uppercase().ifEmpty { "?" },
-            fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.ExtraBold,
-            color = when {
-                provider.installed -> Veil.Text
-                focused -> WORDMARK_SILVER_FOCUSED
-                else -> WORDMARK_SILVER
-            },
-        )
+    } else if (appIcon != null) {
+        Image(bitmap = appIcon, contentDescription = null, contentScale = ContentScale.Fit,
+            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)))
+    } else {
+        val context = LocalContext.current
+        val url = provider.logo("w185")
+        var loaded by remember(url) { mutableStateOf(false) }
+        if (!loaded) {
+            Text(provider.name, fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 112.dp))
+        }
+        if (url != null) {
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).size(96).crossfade(false).build()
+            }
+            AsyncImage(
+                model = request, contentDescription = null, contentScale = ContentScale.Fit,
+                onSuccess = { loaded = true }, onError = { loaded = false },
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)),
+            )
+        }
     }
 }
 
