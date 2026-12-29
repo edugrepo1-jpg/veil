@@ -92,7 +92,7 @@ internal fun RatingRing(
 }
 
 /**
- * [RatingRing] with the required textual "TMDB" credit beside it. Compact (30 dp ring) in every screen that
+ * [RatingRing] with the required textual "TMDB" credit beside it. Compact (24 dp ring) in every screen that
  * uses it today: the Home hero and the "Onde assistir" detail panel. The larger 36 dp ring (non-compact) is
  * kept for a larger header layout that no screen uses at the moment.
  */
@@ -109,19 +109,19 @@ internal fun TmdbScore(
             .clip(shape)
             .background(Veil.GlassStrong)
             .border(1.dp, Veil.Line, shape)
-            .padding(start = 4.dp, end = 9.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 3.dp, end = 6.dp, top = 1.dp, bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         RatingRing(
             percent = pct,
-            size = if (compact) 30.dp else 36.dp,
-            fontSize = if (!compact) 11.sp else if (pct == 100) 9.sp else 10.5.sp,
+            size = if (compact) 24.dp else 36.dp,
+            fontSize = if (!compact) 11.sp else if (pct == 100) 8.sp else 9.5.sp,
         )
         Text(
             "TMDB",
-            fontSize = if (compact) 10.sp else 11.sp,
-            lineHeight = if (compact) 12.sp else 14.sp,
+            fontSize = if (compact) 8.5.sp else 11.sp,
+            lineHeight = if (compact) 10.5.sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = Veil.Text.copy(alpha = 0.78f),
             maxLines = 1,

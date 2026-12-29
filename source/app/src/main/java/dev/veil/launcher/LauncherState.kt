@@ -1371,8 +1371,9 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         openingUniTvTitle = scope.launch {
             val link = withContext(Dispatchers.IO) { UniTVLinks.find(context, item) }
             if (!visible || screen != Screen.HOME) return@launch
-            if (link == null || !start(link)) {
-                showToast("O UniTV não disponibilizou um link direto para este título.")
+            if (link != null && start(link)) return@launch
+            if (!UniTVSync.openTitle(item)) {
+                showToast("Ative o serviço do botão Início para abrir este título pelo UniTV.")
             }
         }
     }

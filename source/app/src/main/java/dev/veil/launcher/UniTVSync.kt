@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,10 +22,11 @@ import dev.veil.launcher.data.LocalItem
 import dev.veil.launcher.data.LocalStore
 import dev.veil.launcher.data.LocalWatch
 import dev.veil.launcher.data.Sources
+import dev.veil.launcher.data.WatchItem
 
 /**
  * Observes UniTV while the user has it open. Reading history and discovering channels never
- * launch UniTV, tap controls or scroll. Only an explicit channel shortcut can navigate the app.
+ * launch UniTV, tap controls or scroll. Only an explicit shortcut can navigate the app.
  */
 object UniTVSync {
     private const val TAG = "VeilUniTV"
@@ -35,6 +37,8 @@ object UniTVSync {
     private const val ID_CHANNEL_NAME = "$PKG:id/mTvChannelName"
     private const val ID_CHANNEL_NUMBER = "$PKG:id/mTvNumber"
     private const val ID_TABS = "$PKG:id/mGridTab"
+    private const val VOD_DETAILS = "com.vod.ui.activity.VodDetailsActivity"
+    private const val ID_RECORDS = "$PKG:id/mImgRecords"
     private const val ID_RB_HISTORY = "$PKG:id/mRbHistory"
     private const val ID_GRID = "$PKG:id/mGridView"
     private const val ID_NAME = "$PKG:id/tvVideoName"
@@ -47,7 +51,8 @@ object UniTVSync {
     private const val MIN_STRETCH_MS = 15_000L
     /** While a channel keeps playing, its accumulated time is saved every this many ms. */
     private const val FLUSH_EVERY_MS = 15_000L
-    private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL }
+    private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, FIND_RECORDS, READ_HISTORY, VERIFY_TITLE }
+    private data class TitleTarget(val id: String, val title: String)
     private data class ChannelTarget(val name: String, val cachedBest: String?, val returnToLive: Boolean)
 
     private val handler = Handler(Looper.getMainLooper())
@@ -71,6 +76,10 @@ object UniTVSync {
     private var step = Step.IDLE
     private var stepAt = 0L
     private var channelTarget: ChannelTarget? = null
+    private var titleTarget: TitleTarget? = null
+    private var unitvWindowClass: String? = null
+    private var historyReverse = false
+    private var historyPages = 0
     private var channelPicked: String? = null
     private var nextChannelScan = 0L
     private var scanFromTop = false
@@ -106,8 +115,11 @@ object UniTVSync {
         handler.post { refreshWindow() }
     }
 
-    fun onWindowChanged(pkg: String?) {
-        if (svc == null) return
+    fun onWindowChanged(pkg: String?, cls: String?) {
+        val service = svc ?: return
+        // The progress window belongs to Veil and doesn't change which app is in front.
+        if (titleTarget != null && pkg == service.packageName && cls != MainActivity::class.java.name) return
+        if (pkg == PKG && cls?.endsWith("Activity") == true) unitvWindowClass = cls
         setForeground(pkg == PKG)
     }
 
@@ -222,6 +234,26 @@ object UniTVSync {
         }
     }
 
+    fun openTitle(item: WatchItem): Boolean {
+        val service = svc ?: return false
+        val id = item.serviceId ?: return false
+        if (step != Step.IDLE) stopRequestedOpen()
+        titleTarget = TitleTarget(id, item.title)
+        historyReverse = false
+        historyPages = 0
+        unitvWindowClass = null
+        service.showTitleLoading(item.title)
+        return launchUnitv(service)
+    }
+
+    fun cancelTitle(): Boolean {
+        val service = svc ?: return false
+        if (titleTarget == null) return false
+        stopRequestedOpen()
+        service.goHome(resumeScreen = true)
+        return true
+    }
+
     fun openChannel(title: String, returnToLive: Boolean = false): Boolean {
         val service = svc ?: return false
         if (step != Step.IDLE) return true
@@ -229,6 +261,10 @@ object UniTVSync {
         if (wanted.isEmpty()) return false
         val cached = liveChannels.firstOrNull { it == wanted } ?: matchChannelName(wanted, liveChannels)
         channelTarget = ChannelTarget(wanted, cached, returnToLive)
+        return launchUnitv(service)
+    }
+
+    private fun launchUnitv(service: HomeButtonService): Boolean {
         step = Step.LAUNCHING
         stepAt = SystemClock.elapsedRealtime()
         channelPicked = null
@@ -266,14 +302,65 @@ object UniTVSync {
 
     private fun advance(s: HomeButtonService) {
         val now = SystemClock.elapsedRealtime()
-        val root = s.rootInActiveWindow?.takeIf { it.packageName?.toString() == PKG }
+        val active = s.rootInActiveWindow?.takeIf { it.packageName?.toString() == PKG }
+        val root = active ?: if (titleTarget != null) {
+            s.windows.asSequence().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == PKG }
+        } else null
         when (step) {
             Step.IDLE -> Unit
             Step.LAUNCHING -> {
                 if (root != null) {
-                    step = Step.FIND_CHANNEL
+                    step = if (titleTarget != null) Step.FIND_RECORDS else Step.FIND_CHANNEL
                     stepAt = now
                 } else if (now - stepAt > 15_000L) fail()
+            }
+            Step.FIND_RECORDS -> {
+                if (root != null && now >= nextChannelScan) {
+                    nextChannelScan = now + 900L
+                    val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
+                    when {
+                        history?.isChecked == true -> {
+                            step = Step.READ_HISTORY
+                            stepAt = now
+                        }
+                        history != null -> if (!tapNode(s, history)) clickNode(s, history)
+                        else -> {
+                            val records = findBy(root, ID_RECORDS)?.takeIf { it.isVisibleToUser }
+                            if (records != null) {
+                                if (!tapNode(s, records)) clickNode(s, records)
+                            } else if (!leftFullscreen && (unitvWindowClass == VOD_DETAILS ||
+                                        findBy(root, ID_FULLSCREEN_CHANNEL)?.isVisibleToUser == true)) {
+                                leftFullscreen = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                            }
+                        }
+                    }
+                }
+                if (step == Step.FIND_RECORDS && now - stepAt > 23_000L) fail()
+            }
+            Step.READ_HISTORY -> {
+                if (root != null) openHistoryItem(s, root, now)
+                if (step == Step.READ_HISTORY && now - stepAt > 65_000L) fail()
+            }
+            Step.VERIFY_TITLE -> {
+                val target = titleTarget ?: return
+                if (root != null) {
+                    val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
+                    val title = findBy(root, "$PKG:id/mTextTitle")?.text?.toString().orEmpty()
+                    if (history == null && (keyOf(title) == keyOf(target.title) || unitvWindowClass == VOD_DETAILS)) {
+                        Log.i(TAG, "opened requested title")
+                        stopRequestedOpen()
+                        return
+                    }
+                    if (history != null && !tappedItem && now - stepAt > 1_500L) {
+                        val row = findBy(root, ID_GRID)?.let { historyRows(it).firstOrNull { row -> row.second.id == target.id } }
+                        if (row != null) {
+                            tappedItem = true
+                            clickNode(s, row.first)
+                        }
+                    }
+                }
+                if (now - stepAt > 12_000L) fail()
             }
             Step.FIND_CHANNEL -> {
                 if (root != null) findChannel(s, root, now)
@@ -302,6 +389,34 @@ object UniTVSync {
                 if (now - stepAt > 15_000L) fail()
             }
         }
+    }
+
+    private fun openHistoryItem(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
+        val target = titleTarget ?: return
+        if (now < nextChannelScan) return
+        nextChannelScan = now + 950L
+        val grid = findBy(root, ID_GRID)?.takeIf { it.isVisibleToUser } ?: return
+        val rows = historyRows(grid)
+        if (rows.isEmpty()) return
+        val row = rows.firstOrNull { it.second.id == target.id }
+        if (row != null) {
+            val node = row.first
+            if (tapNode(s, node.parent ?: node) || clickNode(s, node)) {
+                tappedItem = false
+                step = Step.VERIFY_TITLE
+                stepAt = now
+            }
+            return
+        }
+        val fingerprint = rows.joinToString("|") { it.second.id }
+        unchanged = if (lastPrint == fingerprint) unchanged + 1 else 0
+        lastPrint = fingerprint
+        if (historyPages++ >= 48) { fail(); return }
+        if (unchanged < 2 && scrollChannels(s, grid, forward = !historyReverse, forceGesture = unchanged > 0)) return
+        if (historyReverse) { fail(); return }
+        historyReverse = true
+        unchanged = 0
+        if (!scrollChannels(s, grid, forward = false, forceGesture = false)) fail()
     }
 
     private fun findChannel(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
@@ -391,13 +506,16 @@ object UniTVSync {
         if (step == Step.IDLE) return
         channelTarget = null
         channelPicked = null
+        titleTarget = null
+        svc?.hideTitleLoading()
         step = Step.IDLE
         handler.removeCallbacks(stepper)
     }
 
-    private fun fail(message: String = "Não foi possível sintonizar o canal no UniTV.") {
+    private fun fail(message: String = if (titleTarget != null) "Não foi possível localizar este título no UniTV."
+        else "Não foi possível sintonizar o canal no UniTV.") {
         val service = svc
-        val resumeScreen = channelTarget?.returnToLive == true
+        val resumeScreen = titleTarget != null || channelTarget?.returnToLive == true
         stopRequestedOpen()
         val veil = LauncherState.active
         when (shortcutFailureToast(veil != null, service != null)) {
@@ -408,11 +526,13 @@ object UniTVSync {
         if (service != null && foreground) service.goHome(resumeScreen)
     }
 
-    private fun rowsIn(root: AccessibilityNodeInfo): List<LocalItem> =
+    private fun rowsIn(root: AccessibilityNodeInfo): List<LocalItem> = historyRows(root).map { it.second }
+
+    private fun historyRows(root: AccessibilityNodeInfo): List<Pair<AccessibilityNodeInfo, LocalItem>> =
         collectById(root, ID_NAME).filter { it.isVisibleToUser }.mapNotNull { node ->
             val name = node.text?.toString() ?: return@mapNotNull null
             val update = node.parent?.let { cell -> findBy(cell, ID_UPDATE)?.text?.toString() }
-            parseHistory(name, update)
+            parseHistory(name, update)?.let { node to it }
         }
 
     /**

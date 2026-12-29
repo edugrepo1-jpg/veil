@@ -73,9 +73,9 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - **Corpo**:
   - Home hero: metadados 14 sp/18 (branco 90%); barra + texto de progresso 13 sp/16 (86%); sinopse 12 sp/15
     (84%), **máx. 4 linhas**, ellipsis; gêneros 11.5 sp Medium.
-  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 30 dp + `TMDB`
+  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 24 dp + `TMDB`
     10 sp SemiBold (78%); sinopse 11 sp/14 (82%), **máx. 2 linhas**; estado/mensagem 11–11.5 sp SemiBold (88%).
-  - Pílulas de provedor (Onde assistir): cápsula de 38 dp com a marca em cores. Wordmark de até 21 dp de
+  - Pílulas de provedor (Onde assistir): cápsula de 38 dp com a marca em cores. Wordmark de até 20 dp de
     altura por 102 dp de largura, ou ícone de 28 dp. O nome é exibido quando falta a imagem da marca.
   - Pílula `Indisponível`: texto 12 sp SemiBold (branco 80%) + cadeado 13 dp (branco 55%), estática e não focável.
   - Rodapé de atribuição: 9 sp / 11, branco 68%, 1 linha, ellipsis.
@@ -183,7 +183,7 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   2. logo (até 104 dp de altura, 440 dp de largura, alinhado embaixo à esquerda) ou título 40–48 sp ExtraBold
      (até 2 linhas);
   3. linha classificação + gêneros (quadrado 18 dp + gêneros 11.5 sp);
-  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`) + anel TMDB compacto de 30 dp + `TMDB`
+  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`) + anel TMDB compacto de 24 dp + `TMDB`
      10 sp, inline à esquerda;
   5. linha de progresso (barra 132 dp × 2.5 dp) + tempo restante 13 sp;
   6. sinopse 12 sp/15 (84%), até 4 linhas.
@@ -204,7 +204,7 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   1. kicker `FILME`/`SÉRIE` 10.5 sp Bold acento (tracking 1.4);
   2. logo (até 36 dp de altura / 300 dp) ou título 32 sp/32 ExtraBold (−1.1) até 2 linhas;
   3. **uma única linha** de metadados à esquerda: ano 12.5 sp SemiBold, `·`, quadrado de classificação +
-     gêneros, e o anel TMDB **compacto (30 dp) + `TMDB` 10 sp inline**;
+     gêneros, e o anel TMDB **compacto (24 dp) + `TMDB` 10 sp inline**;
   4. sinopse 11 sp/14 (82%), até 2 linhas (sempre 2; a fileira de pílulas tem altura fixa);
   5. `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3); 1 dp; fileira única de pílulas de provedor (`LazyRow`,
      gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base, recuada 4 dp para a 1ª

@@ -655,7 +655,7 @@ private fun ProviderMark(provider: WatchNow.Provider, slug: String?, appIcon: Im
             painter = painterResource(wordmark),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(21.dp).widthIn(max = 102.dp),
+            modifier = Modifier.height(20.dp).widthIn(max = 102.dp),
         )
     } else if (appIcon != null) {
         Image(bitmap = appIcon, contentDescription = null, contentScale = ContentScale.Fit,

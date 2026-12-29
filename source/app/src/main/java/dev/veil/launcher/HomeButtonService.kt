@@ -6,6 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -62,6 +68,41 @@ class HomeButtonService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private var titleOverlay: FrameLayout? = null
+    private var swallowedBack = false
+
+    internal fun showTitleLoading(title: String) {
+        hideTitleLoading()
+        val manager = getSystemService(WindowManager::class.java) ?: return
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0xFF15171C.toInt())
+            addView(TextView(this@HomeButtonService).apply {
+                text = "Abrindo no UniTV…\n$title"
+                textSize = 20f
+                gravity = Gravity.CENTER
+                maxLines = 3
+                setTextColor(Color.WHITE)
+            }, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+            ))
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.OPAQUE,
+        )
+        runCatching { manager.addView(overlay, params) }.onSuccess { titleOverlay = overlay }
+    }
+
+    internal fun hideTitleLoading() {
+        val overlay = titleOverlay ?: return
+        titleOverlay = null
+        runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(overlay) }
+    }
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_HOME) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
@@ -70,7 +111,17 @@ class HomeButtonService : AccessibilityService() {
             }
             return true
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) UniTVSync.stopRequestedOpen()
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && swallowedBack) {
+            swallowedBack = false
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && UniTVSync.cancelTitle()) {
+                swallowedBack = true
+                return true
+            }
+            UniTVSync.stopRequestedOpen()
+        }
         return false
     }
 
@@ -78,9 +129,9 @@ class HomeButtonService : AccessibilityService() {
         // Fallback: if Google's home screen still comes up (e.g. after a system event), replace it.
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        // Lets UniTVSync poll UniTV's live channel only while UniTV is the app in front.
-        UniTVSync.onWindowChanged(pkg)
-        val cls = event.className?.toString() ?: return
+        val cls = event.className?.toString()
+        UniTVSync.onWindowChanged(pkg, cls)
+        if (cls == null) return
         // Only the TV's own home *screen* (not its other screens, like an apps list or settings).
         if (pkg == GOOGLE_HOME && cls.endsWith("HomeActivity")) { goHome(); return }
         if (otherHomes.any { (p, c) -> p == pkg && c == cls }) goHome()
