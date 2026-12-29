@@ -1,0 +1,25 @@
+# Copy to keys.properties and fill in YOUR OWN keys. Never share or commit keys.properties.
+# Trakt: leave all three empty to use Veil's shared Trakt app (trakt.properties). Only fill them in to use
+# your own app (trakt.tv/oauth/applications). New apps are PKCE-only: leave the secret empty.
+TRAKT_CLIENT_ID=
+TRAKT_CLIENT_SECRET=
+# Only for your own Production app: the https redirect URI you registered (blank = urn:ietf:wg:oauth:2.0:oob)
+TRAKT_REDIRECT_URI=
+# Simkl / MDBList / WeTrakr: leave empty to use Veil's shared apps (simkl.properties, mdblist.properties,
+# wetrakr.properties). Only fill in to use your own: a Simkl "TV, devices & command line" app, an MDBList
+# "Device Code App", or a WeTrakr app (its client_id; never its secret).
+SIMKL_CLIENT_ID=
+MDBLIST_CLIENT_ID=
+WETRAKR_CLIENT_ID=
+# TMDB (artwork): leave empty to use Veil's shared TMDB app (tmdb.properties). Only fill in to use your own
+# v3 "API Key" (it can also be pasted on the phone setup page).
+TMDB_KEY=
+# Everything below can also be set on the TV with the phone setup page (Veil menu → Set up from your phone).
+# Optional: NextDNS profile ID + API key for ad blocking via NextDNS and the blocked counter
+NEXTDNS_PROFILE=
+NEXTDNS_API_KEY=
+# Optional: default weather city (can also be changed on the TV in the Veil menu)
+WEATHER_CITY=
+# Optional: "update available" in the Veil menu (one request a day to GitHub's public API, nothing about
+# you is sent). true by default; false turns it off. It can also be switched on the TV.
+UPDATE_CHECK=true

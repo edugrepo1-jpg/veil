@@ -1,0 +1,65 @@
+name: Build e testes Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['source/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['source/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Preparar o SDK Android
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-34/android.jar" || ! -x "$ANDROID_HOME/build-tools/34.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0'
+          fi
+
+      - name: Compilar, testar e analisar
+        working-directory: source
+        run: |
+          bash ./gradlew --no-daemon --console=plain --continue \
+            :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
+            :installer:assembleDebug :installer:testDebugUnitTest :installer:lintDebug
+
+      - name: Guardar os relatórios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-android
+          path: |
+            source/app/build/test-results/testDebugUnitTest/
+            source/installer/build/test-results/testDebugUnitTest/
+            source/app/build/reports/lint-results-debug.*
+            source/installer/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+
+      - name: Guardar os APKs de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: APKs-Veil-TV-e-Celular
+          path: |
+            source/app/build/outputs/apk/debug/app-debug.apk
+            source/installer/build/outputs/apk/debug/installer-debug.apk
+          if-no-files-found: error

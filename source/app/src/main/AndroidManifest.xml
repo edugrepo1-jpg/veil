@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        xmlns:tools="http://schemas.android.com/tools"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Visualizer: reads the TV's audio OUTPUT levels (no microphone, nothing recorded). Granted over ADB. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Official releases update themselves from GitHub Releases (Android asks before installing), and the
+         Store installs and updates the open-source apps it lists. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Store → Remove opens Android's own "Uninstall?" window for an app the Store lists. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Lets the privacy pill switch Private DNS on/off. Granted over ADB: pm grant dev.veil.launcher android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        xmlns:tools="http://schemas.android.com/tools"
+        tools:ignore="ProtectedPermissions" />
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- The TV's own home screen, so the Home button helper can recognise it (any TV brand). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <package android:name="com.nuvio.tv" />
+        <package android:name="com.stremio.one" />
+        <!-- Continue Watching ("This TV") opens and reads these apps. -->
+        <package android:name="app.birdytv.android.youtube.tv" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.netflix.ninja" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.global.unitviptv" />
+    </queries>
+
+    <application
+        android:name=".VeilApplication"
+        android:allowBackup="false"
+        android:banner="@drawable/banner"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Veil">
+        <!-- Lets the PC profile Veil over ADB (shell only; no effect on behaviour). -->
+        <profileable android:shell="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:excludeFromRecents="true"
+            android:clearTaskOnLaunch="true"
+            android:resumeWhilePausing="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver android:name=".data.SelfUpdate$Receiver" android:exported="false" />
+        <receiver android:name=".data.Store$Receiver" android:exported="false" />
+        <!-- Reopens Veil right after it updated itself. -->
+        <receiver android:name=".data.SelfUpdate$Updated" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Settings across a reinstall, for the install script. Only the ADB shell holds DUMP. -->
+        <receiver
+            android:name=".SettingsTransfer"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="dev.veil.launcher.EXPORT_SETTINGS" />
+                <action android:name="dev.veil.launcher.IMPORT_SETTINGS" />
+                <action android:name="dev.veil.launcher.SETUP_URL" />
+                <action android:name="dev.veil.launcher.OPEN_SETUP" />
+                <action android:name="dev.veil.launcher.PAIR_COMPANION" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".HomeButtonService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/home_button_service" />
+        </service>
+
+        <!-- Veil Ambient as the system screensaver. Selected over ADB:
+             settings put secure screensaver_components dev.veil.launcher/dev.veil.launcher.VeilDream -->
+        <service
+            android:name=".VeilDream"
+            android:exported="true"
+            android:label="Veil Ambient"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- Turns ad blocking back on when a pause ends. -->
+        <receiver android:name=".DnsResumeReceiver" android:exported="false" />
+
+        <!-- Only used so Veil may read "now playing" media sessions. It ignores notification contents.
+             Enabled over ADB: cmd notification allow_listener dev.veil.launcher/dev.veil.launcher.MediaListener -->
+        <service
+            android:name=".MediaListener"
+            android:exported="true"
+            android:label="@string/media_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

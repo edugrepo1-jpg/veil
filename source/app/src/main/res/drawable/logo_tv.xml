@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "This TV": what plays on this TV (Netflix, YouTube, UniTV). Only to identify the source on the Connect screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#3D5AFE"
+        android:pathData="M10.8,0 H37.2 A10.8,10.8 0 0 1 48,10.8 V37.2 A10.8,10.8 0 0 1 37.2,48 H10.8 A10.8,10.8 0 0 1 0,37.2 V10.8 A10.8,10.8 0 0 1 10.8,0 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M13,14 H35 A2.5,2.5 0 0 1 37.5,16.5 V29 A2.5,2.5 0 0 1 35,31.5 H13 A2.5,2.5 0 0 1 10.5,29 V16.5 A2.5,2.5 0 0 1 13,14 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M18,37 H30 M24,31.5 V37" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M19.5,20 L19.5,25 L23.5,22.5 Z" />
+</vector>

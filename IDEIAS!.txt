@@ -1,0 +1,193 @@
+esse projeto foi tudo que eu fiz até agora, para minha tv box mi box s
+
+
+tenho maais ideias
+verifique tudo que foi feito, me diga oque foi feito e quais ideias tem no projeto!
+preciso que faça uma verificação completa no projeto original no github, no fork e nais ideias, e continue o projeto, conecte se na tv, o adb dela estra ligado!
+
+
+as ideias até o momento!
+
+
+olá, oque a gente consegue melhorar na minha tv?
+ela esta conectada no wifi e este pc tambem
+eu acho o iniciar dela muito feio, queria algo como o google tv, e que fosse bem rapido e fluido!
+é uma mi box s
+
+
+resposta da ia:
+
+Oi! Boa notícia: já localizei sua Mi Box na rede 🎉
+
+IP: 192.0.2.10 — modelo MIBOX4 (Mi Box S 1ª geração, Android TV 9, 2 GB de RAM)
+Ela está com Wi-Fi e Google Cast ativos, mas a depuração ADB (porta 5555) ainda está fechada — é a única coisa que falta pra eu mexer nela direto do PC.
+O que dá pra melhorar
+Visual estilo Google TV → trocar o iniciador padrão (aquela tela feia do Android TV) pelo Projectivy Launcher: limpo, moderno, com papel de parede, fileiras de apps/canais e sem anúncios. Dá pra definir como inicializador padrão de verdade (não só "por cima"), então o botão Home sempre cai nele.
+Mais fluidez → reduzir as animações do sistema (0,5x), desativar apps e serviços pré-instalados que ninguém usa (Play Filmes, Play Games etc. — tudo reversível) e limpar cache. A Mi Box S fica visivelmente mais esperta com a RAM que sobra.
+Extras opcionais (se você quiser): SmartTube (YouTube sem anúncios e mais leve), atalhos no controle, etc.
+O que preciso que você faça no controle (2 minutinhos)
+Configurações → Preferências do dispositivo → Sobre → desça até Compilação / Build e clique 7 vezes no OK até aparecer "Você agora é um desenvolvedor".
+Volte e entre em Opções do desenvolvedor → ative Depuração USB.
+Se existir a opção "Selecionar configuração USB", deixe em MTP (não em "Carregando").
+Se não achar "Depuração USB", veja em Segurança e restrições (ou Contas e segurança) a opção Depuração ADB e permita.
+Me avise aqui quando terminar. Aí eu conecto do PC e a TV vai mostrar um popup "Permitir depuração USB?" — marque "Sempre permitir neste computador" e clique em Permitir.
+
+
+usuario: eu quero algo igual isso aqui
+https://github.com/trbrnt/Veil
+as funçoes e seu vvisual, porem eu quero que apareça oque eu assisto na netflix!
+no youtube, e tambem oque eu mais assisto de canais, series, filmes, animes da UniTV!
+tambem quero o bloqueador de anuncios!
+
+
+
+
+ia: Sim, exatamente — o bloqueador de anúncios já vem dentro do código do Veil, então ele continua no nosso launcher sem precisar reinventar nada. 🙂
+
+Como ele funciona no Veil original (e que vou manter):
+
+É o "pill" de privacidade na barra superior da Home: um botão de ligar/desligar, com opção de pausar por alguns minutos (e volta sozinho depois).
+Por baixo, ele usa o DNS Privado do próprio Android (private_dns_mode = hostname), ou seja, bloqueia anúncios e rastreadores no sistema inteiro, não só no launcher:
+AdGuard DNS por padrão, sem precisar de conta;
+NextDNS opcional (dá para configurar um perfil pelo celular e aí aparece até o contador de "bloqueados hoje" e o detalhe do que foi bloqueado).
+Tem uma proteção: ao ligar, ele testa a rede e, se o DNS bloquear a conexão, desliga sozinho em vez de te deixar sem internet.
+Precisa de uma permissão concedida via ADB uma única vez (WRITE_SECURE_SETTINGS) — eu já concedo isso na instalação, junto com o resto.
+Duas observações honestas:
+
+No Mi Box, o DNS privado está desligado agora (private_dns_mode vazio). Só ativo quando a gente instalar a nossa versão e você quiser usar.
+Bloqueio por DNS pega bem anúncios de apps, rastreadores e banners em geral, mas não bloqueia os anúncios do YouTube, porque eles vêm do mesmo domínio do vídeo. Para YouTube em si, só com cliente alternativo (tipo SmartTube) — não é o foco agora.
+Resumindo: o bloqueador está garantido no nosso fork, igual ao Veil. O build ainda está rodando em segundo plano; assim que terminar eu sigo com os testes.
+
+
+
+
+## Objective - Build a custom Veil-style launcher (fork of https://github.com/trbrnt/Veil, GPL-3.0) for the user's Xiaomi Mi Box S (`MIBOX4`, Android TV 9, armeabi-v7a only), keeping Veil's visuals/features, with Continue Watching showing what the user watches on **Netflix**, **YouTube**, and **UniTV** (most-watched channels, series, movies, anime). - User wants YouTube **without ads** on the TV, **not SmartTube**, self-updating if possible; keep Veil's built-in ad blocker (Private DNS). Respond in Brazilian Portuguese. Latest user request: create a Markdown doc with everything done + all ideas the user passed so far, and say where the project folder is (done — see Work State).
+Requirements
+Keep Veil's PrivateDns ad blocker (AdGuard DNS default, NextDNS optional, one-time pm grant dev.veil.launcher android.permission.WRITE_SECURE_SETTINGS; DNS blocking does NOT block YouTube ads).
+YouTube mod: Birdy Patches/Morphe route already working.
+Mi Box S must stay fast (2 GB RAM, 1920x1080, density 320, pt-BR, SDK 28, 32-bit only); no root.
+Continue Watching per source: YouTube videos, Netflix viewing activity, UniTV history (Filme/Série/Anime) + live channels ranked by watch time ("o que eu mais assisto de canais, séries, filmes, animes da UniTV").
+UI language of Veil stays English; local Continue Watching line strings pt-BR; no root; no SmartTube.
+Decisions
+Fork Veil (dev.veil.launcher) in D:\Projeto\veil\source; git repo D:\Projeto\veil (remote origin=https://github.com/trbrnt/Veil.git, HEAD 7ec055b), all edits uncommitted (14 modified, 5 untracked files — see git status in D:\Projeto\PROJETO-VEIL-MIBOX.md).
+YouTube: BirdyTV = Birdy Patches v2.10.0 + Morphe Desktop 2.9.0 patched onto official YouTube for Android TV 7.32.300; package app.birdytv.android.youtube.tv, versionCode 732300320, label BirdyTV, armeabi-v7a; exported com.google.android.apps.youtube.tv.activity.ShellActivity (MainActivity non-exported). Patches: Custom branding, Disable start on boot, Change package name, BirdyTV settings/scripts, Fix volume keys; GmsCore/Spoof/Clone disabled. Guest mode works; deep link vnd.youtube://watch?v=… works warm; cold deep link shows profile picker ("Adicionar uma c...", "Convidado"). MediaSession starboard metadata keys observed: TITLE, ARTIST (channel), DURATION (ms), ALBUM (empty) — no artwork, no video ID.
+Local Continue Watching: Service.LOCAL ("This TV") default, backed by LocalStore + LocalTracker/LocalWatch; WatchItem has source, deepLink, customLine, customHeroLine, category, isLocal, sourceTitle, pillLine; LauncherState.refreshWatching skips ContinueWatching.withArt for LOCAL and reloads on LocalStore.version change; LauncherState.open(item) dispatches youtube/netflix/unitv to openYouTube/openNetflix/openUnitv.
+TMDB matching: Tmdb.lookup(query, series) pt-BR, categories "Filme"/"Série"/"Anime" (Anime = Animation/Anime/Animação AND (original_language ja OR origin_country JP)); YouTube category "Vídeo"; UniTV live "Canal".
+YouTube progress from MediaSession; video ID resolved by scraping https://www.youtube.com/results?search_query=... for "videoRenderer":{"videoId":"([A-Za-z0-9_-]{11})", title-matched → deepLink = vnd.youtube://watch?v=<id>, thumb = https://i.ytimg.com/vi/<id>/mqdefault.jpg, backdrop = https://i.ytimg.com/vi/<id>/maxresdefault.jpg; fallback session bitmap saved via LocalStore.saveArt.
+UniTV: passive accessibility poll (1.5 s) of mTvChannel accumulating watchMs per channel (stretch ≥15 s, flush every 15 s/on change/leave/screen off); active idle sync (Veil Home idle ≥6 s + UniTV was used, only when service==LOCAL) opens UniTV, clicks mImgRecords → mRbHistory, parses mGridView (tvVideoName + tvUpdateNum, total mTotalText), scrolls via ACTION_SCROLL_FORWARD (gesture swipe fallback), Back + goHome(); any remote key cancels and returns to Veil.
+Birdy auto-update unresolved: Birdy repo publishes only .mpp; short-term plan = check GitHub releases for newer Birdy-Patches version and notify / optional prebuilt APK URL (not implemented).
+Netflix: planned WebView login capturing NetflixId/SecureNetflixId cookies + viewing activity fetch (netflix.com/viewingactivity / shakti endpoint) — not researched/implemented yet.
+Work State
+Completed
+Fork debug build succeeds: :app:assembleDebug → D:\Projeto\veil\source\app\build\outputs\apk\debug\app-debug.apk (incremental ~30-40 s). Clean compile of all new code.
+Fork installed on TV (192.0.2.10:5555): official Veil 3.4.1 backed up to %USERPROFILE%\AppData\Local\Temp\opencode\veil-official-3.4.1.apk, then uninstalled; debug fork installed (versionName=2.1-source, versionCode=3); granted WRITE_SECURE_SETTINGS, RECORD_AUDIO, REQUEST_INSTALL_PACKAGES, cmd notification allow_listener, accessibility service dev.veil.launcher/dev.veil.launcher.HomeButtonService, cmd package set-home-activity, screensaver; setup screen skipped via "Skip for now" (touch tap worked; DPAD_CENTER didn't register).
+Fork Home verified: "Continue Watching: This TV" checked on setup screen; empty state "Nothing watched yet — Start something in YouTube, Netflix or UniTV"; Drawer pill "Continue Watching: This TV · Change"; "All apps" shows installed apps.
+New code written and compiled: data/LocalStore.kt, data/LocalTracker.kt, data/YouTubeWatcher.kt, UniTVSync.kt, res/drawable/logo_tv.xml; modified Tracker.kt, WatchItem.kt, Tmdb.kt, LauncherState.kt (+ homeIdle(ms)), VeilApplication.kt (LocalStore.init, YouTubeWatcher.ensureStarted), MainActivity.kt (YouTubeWatcher.ensureStarted in onStart; UniTVSync.maybeSync(state) in idle loop), HomeButtonService.kt (attach/detach UniTVSync, screen-off receiver, HOME key → UniTVSync.onRemoteKey(); goHome(), any other key during sync swallowed and cancels via swallowedKey), HomeScreen.kt, ConnectScreen.kt, DrawerScreen.kt, VeilApp.kt, strings.xml (new a11y_desc), home_button_service.xml (flagReportViewIds, canPerformGestures="true"), AndroidManifest.xml (<queries> for BirdyTV, stock YT, Netflix TV/mobile, UniTV).
+YouTubeWatcher tested on TV end-to-end: BirdyTV playing "Rick Astley - Cry for Help (Official Video) (4K Remaster)" logged keys ARTIST=Rick Astley; DURATION=291821; ALBUM=; TITLE=...; saved items v1–v4; resolved ... -> <video-id>; Home showed hero "CONTINUE ON YOUTUBE · VÍDEO", title, "YouTube · Rick Astley", progress bar, "3 min left · done by 00:09", backdrop maxresdefault, thumb mqdefault, pill with channel "Rick Astley".
+Opening the YouTube pill sent START ... act=VIEW dat=vnd.youtube://watch?v=<video-id> flg=0x10000000 cmp=app.birdytv.android.youtube.tv/...ShellActivity → forwarded to BirdyTV MainActivity; because BirdyTV was cold in guest mode it landed on the profile picker (known cold-start limitation).
+Created D:\Projeto\PROJETO-VEIL-MIBOX.md — full doc in pt-BR: project paths, all user ideas/requirements, device info, everything done (per area), pending work, git status, evidence paths, decisions, limitations, timeline. Project folder communicated: D:\Projeto (project D:\Projeto\veil, source D:\Projeto\veil\source).
+UniTV launched for testing via monkey → com.global.unitviptv/com.interactive.brasiliptv.ui.activity.WelcomeActivity (test had only just begun).
+Active
+UniTVSync validation on TV not yet done: live channel tracking (mTvChannel) and idle history sync (VeilUniTV logs: channel "..." +Xs, sync: opening UniTV, records button clicked, history tab clicked, read ..., finished / sync failed: ...) and resulting Continue Watching items/opening not yet observed.
+TV may still be on UniTV WelcomeActivity or elsewhere; adb had dropped once after restart (adb connect 192.0.2.10:5555 fixed); a step earlier Veil was not in foreground after HOME press, later dumpsys showed Veil MainActivity resumed — Home interceptor behavior should be rechecked.
+Blocked
+Netflix account: needs user to log in on-device (WebView login screen); viewing-activity endpoint not yet researched/implemented.
+BirdyTV cold deep link shows profile picker unless user signs in to a Google account (or fallback gesture tap on picker is implemented).
+Birdy auto-update: no prebuilt APK published (.mpp only).
+Next Move
+Validate UniTVSync on the TV: open UniTV, let a live channel play ≥15-30 s, check logcat -d -s VeilUniTV VeilLocal; press HOME, leave Veil idle ≥6-11 s, watch sync logs and screenshots (UniTV opens → Histórico → scroll → returns to Veil); check Continue Watching shows UniTV history items (with TMDB art/category via LocalWatch.enrichSoon) and live channels ("Canal ao vivo · X min"); verify OK opens UniTV; debug selectors/timing if sync failed.
+Turn on Private DNS ad blocking on the fresh fork install (currently "Ad blocking off" on Home).
+Re-verify HOME key interception reliably opens Veil (HomeButtonService).
+Resolve BirdyTV cold-start picker: user signs in on BirdyTV, test cold deep link; else add gesture-tap fallback (service now has canPerformGestures).
+Implement Netflix: research netflix.com/viewingactivity/shakti API with NetflixId + SecureNetflixId; build NetflixLoginActivity WebView (+ CookieManager capture) and sync into LocalStore as Sources.NETFLIX (render/line helpers already exist); test openNetflix deep link.
+Implement Birdy update notice (check BIRDY141/Birdy-Patches releases > 2.10.0); uninstall test apps com.myyt.tv, app.ultimatiumtube.tv; optionally commit changes in D:\Projeto\veil.
+Relevant Files
+D:\Projeto\PROJETO-VEIL-MIBOX.md: consolidated pt-BR project doc (paths, ideas, done, pending, git status, evidence, commands).
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\UniTVSync.kt: UniTV live-channel tracking + history sync state machine (object, main-thread Handler, attach/detach/maybeSync/onRemoteKey/onScreenOff, parseHistory, ascii, keyOf).
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\data\YouTubeWatcher.kt: MediaSession recorder + YouTube search resolver.
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\data\LocalStore.kt: Sources, LocalItem, LocalStore (persistence, merge, listeners, saveArt, fmtDuration, fmtClock).
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\data\LocalTracker.kt: LocalTracker + LocalWatch (pick, enrichSoon/enrichSome, enrichUnitv, enrichNetflix, line builders).
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\HomeButtonService.kt: accessibility service wiring UniTVSync, key/Home handling, screen-off receiver.
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\LauncherState.kt: tracker selection, refreshWatching LOCAL path, homeIdle(), open/openYouTube/openNetflix/openUnitv, package constants, current.
+D:\Projeto\veil\source\app\src\main\java\dev\veil\launcher\data\Tmdb.kt: lookup/Match pt-BR matching.
+D:\Projeto\veil\source\app\src\main\res\xml\home_button_service.xml: flags flagRequestFilterKeyEvents|flagRetrieveInteractiveWindows|flagReportViewIds, canRetrieveWindowContent, canPerformGestures.
+D:\Projeto\veil\source\app\src\main\AndroidManifest.xml: <queries> for BirdyTV/stock YT/Netflix/UniTV.
+%USERPROFILE%\AppData\Local\Temp\opencode\unitv_ui7.xml, unitv_ui8.xml, unitv_manifest.txt: UniTV live/history layouts and manifest evidence.
+%USERPROFILE%\AppData\Local\Temp\opencode\ytmods\: morphe-desktop-2.9.0-all.jar, birdy-patches-2.10.0.mpp, BirdyTV-7.32.300.apk, youtube-tv-7.32.300.xapk, analysis notes/screenshots.
+%USERPROFILE%\AppData\Local\Temp\opencode\veil-official-3.4.1.apk: backup of the official Veil APK removed from TV.
+Important Context
+Build: $env:JAVA_HOME="C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"; $env:ANDROID_HOME="D:\Projeto\tools\android-sdk"; & "D:\Projeto\tools\gradle-8.10.2\bin\gradle.bat" :app:assembleDebug --console=plain in D:\Projeto\veil\source; aapt at D:\Projeto\tools\android-sdk\build-tools\35.0.0\aapt.exe.
+ADB device 192.0.2.10:5555 (re-run adb connect 192.0.2.10:5555 if not found); TV 1920x1080 density 320; TV clock 28/12/2026 ~00:06.
+Debug build is debuggable (run-as dev.veil.launcher possible); prefs: veil ("tracker" id), veil_local ("items" JSON), veil_unitv ("used", "want", "last_try", "last_sync"), config ("setup_done").
+input tap works for Compose buttons on TV; input keyevent KEYCODE_DPAD_CENTER on the focused "Skip for now" didn't trigger the click.
+Useful logs: adb -s 192.0.2.10:5555 logcat -d -s VeilYT VeilLocal VeilUniTV AndroidRuntime:E | tail -30; MediaSession dump: adb ... shell "dumpsys media_session | sed -n '/app.birdytv/,/^$/p'".
+Launch apps on TV: am start -n dev.veil.launcher/.MainActivity; monkey -p <pkg> -c android.intent.category.LEANBACK_LAUNCHER 1; BirdyTV deep link resolves LEANBACK launcher app.birdytv.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity.
+Existing JSONObject.str(k) extension in data/Http.kt (blank→null) is used by new code; MediaListener is a no-op NotificationListenerService used only for MediaSession permission.
+Japanese/anime classification and TMDB key built in via tmdb.properties/BuildConfig.TMDB_KEY.
+Other test apps on TV: ReVanced YT TV com.myyt.tv, UltimatiumTube app.ultimatiumtube.tv, stock YouTube TV 5.30.340, Projectivy, PatchWall, Disney+, Google Play Store, YouTube Music, Launcher Manager — two test apps to remove at end.
+D:\Projeto also holds unrelated projects; only D:\Projeto\veil is this project. Git in D:\Projeto\veil needs -c safe.directory=D:/Projeto/veil on Windows ("dubious ownership").
+Pronto! O documento foi criado e revisado com todo o histórico do projeto.
+
+Onde está a pasta do projeto
+O quê	Caminho
+Pasta do projeto (workspace)	D:\Projeto
+Projeto Veil (fork, repositório git)	D:\Projeto\veil
+Código-fonte Android	D:\Projeto\veil\source
+APK de debug gerado	D:\Projeto\veil\source\app\build\outputs\apk\debug\app-debug.apk
+Ferramentas (SDK/Gradle)	D:\Projeto\tools
+Evidências/APKs do YouTube modificado	%USERPROFILE%\AppData\Local\Temp\opencode\ (e ...\ytmods\)
+Obs.: D:\Projeto tem outros projetos sem relação com este trabalho; o projeto deste launcher é somente D:\Projeto\veil.
+
+O documento
+D:\Projeto\PROJETO-VEIL-MIBOX.md (≈ 32 KB, 246 linhas), em português, com 10 seções:
+
+Onde está o projeto — todos os caminhos e o fork (Veil 7ec055b, GPL-3.0).
+Todas as ideias/pedidos que você passou — launcher estilo Veil para o Mi Box S (MIBOX4, Android TV 9, 32 bits, sem root, rápido), Continue Watching local com YouTube + Netflix + UniTV (filmes, séries, animes e os canais ao vivo mais assistidos: "o que eu mais assisto de canais, séries, filmes, animes da UniTV"), abrir cada item no app de origem, YouTube sem anúncios sem SmartTube com atualização automática se possível, manter o Private DNS do Veil, interface do Veil em inglês e respostas em pt-BR.
+Aparelho e ambiente de testes — specs e pacotes instalados na TV.
+Tudo que já foi feito por área — BirdyTV (Birdy Patches 2.10.0 + Morphe 2.9.0 + YouTube TV 7.32.300, modo convidado, MediaSession), arquitetura do Continue Watching "This TV" (LocalStore, LocalTracker/LocalWatch, Tmdb.lookup, YouTubeWatcher, UniTVSync, mudanças em LauncherState, telas, HomeButtonService, manifest) e testes já feitos (YouTube de ponta a ponta; UniTV em andamento).
+O que falta — validar UniTV na TV, cold start do BirdyTV, ligar o Private DNS, revisar botão Home, Netflix (login WebView + atividade de visualização), auto-update do BirdyTV, limpeza de apps de teste, commit/build release.
+Alterações no git — lista dos 14 arquivos modificados e 5 novos (ainda não commitados).
+Referências e evidências — XMLs do UniTV, artefatos/capturas do BirdyTV, comandos de logcat/MediaSession.
+Decisões técnicas e o porquê — Local em vez de tracker, MediaSession para YouTube, acessibilidade para UniTV, TMDB pt-BR, DNS não bloqueia YouTube, sem root.
+Limitações e riscos conhecidos.
+Linha do tempo resumida de tudo que foi feito.
+Se quiser, o próximo passo natural é continuar a validação do UniTV na TV (o teste tinha acabado de começar quando o documento foi gerado).
+
+
+
+
+
+## Ideias visuais para a Mi Box
+
+1. Dar mais contraste ao foco do controle para que o cartão selecionado seja fácil de ver do sofá.
+2. Filtrar Continuar assistindo pelo aplicativo de origem.
+3. Separar os canais ao vivo do UniTV em uma fileira recolhível.
+4. Mostrar o título completo ao selecionar uma capa, com temporada e episódio numa linha própria.
+5. Usar o ícone e uma cor discreta do app quando faltar a imagem do título.
+6. Suavizar o degradê para manter o texto legível e a arte de fundo visível.
+7. Colocar primeiro as ações mais usadas no menu que abre ao segurar OK.
+8. Mostrar uma prévia com capa, sinopse, episódio e app de reprodução.
+9. Oferecer um modo de leitura à distância com letras maiores e mais contraste.
+10. Criar categorias na gaveta de apps, com Favoritos, Streaming, Música, Jogos e Ferramentas.
+
+## Faixa inferior da tela inicial
+
+A referência do usuário deixa um espaço livre abaixo da fileira de apps. Opções para esse espaço:
+
+- A fileira de canais ao vivo quando o usuário expandir a seção.
+- Até três sugestões de próximos episódios.
+- Atalhos fixos para favoritos.
+- Um painel de reprodução quando estiver tocando música.
+- Uma seleção de filmes salvos na Estante.
+
+## Decisões do usuário para esta versão
+
+- Interface do Veil em português do Brasil, com o destaque, Continuar assistindo e a fileira de apps deslocados para cima.
+- Até cinco apps por tempo de uso nos últimos sete dias, com ícones e Todos os apps por último. Manter o modo de apps fixados como opção.
+- Canais ao vivo em uma fileira recolhível, ícones coloridos como alternativa às capas, degradê mais suave e gaveta com categorias.
+- BirdyTV como único cliente modificado. No Veil, ele aparece com o nome e o ícone do YouTube de sistema. O botão de voz do controle segue com o assistente do Android.
+- AdGuard DNS ligado, cidade do clima em Parnamirim (Pernambuco) e sons dos botões desligados.
+- Desativar apenas os dois clientes de teste instalados como apps de usuário, com reativação via ADB.
+- Remover do instalador local o envio de relatórios de instalação. Manter as chamadas necessárias a clima, imagens, histórico, serviços escolhidos e verificações de versão.
+- Netflix por importação do CSV oficial no controle pelo celular. O cartão abre o aplicativo Netflix. A importação não contém posição exata nem ID do título.
+- Birdy Patches com aviso para versão estável mais nova. A publicação do patch não inclui APK atualizado.
