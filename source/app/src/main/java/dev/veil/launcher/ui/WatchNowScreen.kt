@@ -200,7 +200,7 @@ fun WatchNowScreen(state: LauncherState) {
         val inst = installed ?: return@LaunchedEffect
         val cached = withContext(Dispatchers.IO) { runCatching { WatchNow.cachedDetail(t, inst) }.getOrNull() }
         if (cached != null) {
-            details[t.key] = DetailUi(cached)
+            details[t.key] = DetailUi(cached, loading = true)
         } else {
             val old = details[t.key]
             details[t.key] = if (old != null) old.copy(loading = true, failed = false) else DetailUi(loading = true)
@@ -221,12 +221,13 @@ fun WatchNowScreen(state: LauncherState) {
     }
 
     val ui = selectedNow?.let { details[it.key] }
-    val shown = ui?.detail?.title ?: selectedNow
+    val detailTitle = ui?.detail?.title
+    val shown = detailTitle?.let { title ->
+        val genres = selectedNow?.genres.orEmpty().ifEmpty { title.genres }
+        if (genres == title.genres) title else title.copy(genres = genres)
+    } ?: selectedNow
     val availability = ui?.detail?.availability
     val backdropUrl = shown?.backdrop(1280)
-    val logoUrl = ui?.detail?.title?.logo("w500")
-    LaunchedEffect(logoUrl) { logoUrl?.let { runCatching { LogoCheck.check(context, it) } } }
-    val logo = logoUrl?.takeIf { LogoCheck.readable[it] == true }
 
     // Primary provider action for the title in front: the first pill of the row (installed or not), or
     // "Tentar de novo" on error.
@@ -296,7 +297,6 @@ fun WatchNowScreen(state: LauncherState) {
                             state = state,
                             shown = shown,
                             ui = ui,
-                            logo = logo,
                             onRetry = {
                                 retries[shown.key] = (retries[shown.key] ?: 0) + 1
                                 details[shown.key] = DetailUi(loading = true)
@@ -362,7 +362,6 @@ private fun Panel(
     state: LauncherState,
     shown: WatchNow.Title,
     ui: DetailUi?,
-    logo: String?,
     onRetry: () -> Unit,
     firstAction: FocusRequester,
     onBackToPoster: (() -> Boolean)?,
@@ -374,24 +373,7 @@ private fun Panel(
             fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
             color = Veil.Accent,
         )
-        if (logo != null) {
-            // +8 dp of air under the kicker (2 dp before; the Home hero wears ~11 dp): the logo box top lands
-            // ~13.5 dp below the kicker ink. The box stays capped at 36 dp (was 44 dp), which keeps the tallest
-            // panel (~194 dp, two-line text title) well above the poster rail (~176 dp with this logo box).
-            AsyncImage(
-                model = logo, contentDescription = shown.title, contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                modifier = Modifier.padding(top = 10.dp).heightIn(max = 36.dp).widthIn(max = 300.dp),
-            )
-        } else {
-            // No top padding: the 32 sp line box already carries ~11 dp of leading above the capitals, so the
-            // ink-to-ink gap to the kicker (~14.5 dp) matches the logo branch (~13.5 dp); 9-10 dp of padding
-            // here would open a ~23 dp hole above the title.
-            Text(
-                shown.title, fontSize = 32.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1.1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
+        WatchNowTitle(shown, waitingForDetails = ui == null || ui.loading)
         // Year, age rating, genres and the small TMDB ring on one left-aligned line (the ring is not floating
         // in the middle of the panel, and stays compact like on the Home hero).
         Row(
@@ -421,6 +403,55 @@ private fun Panel(
         )
         Spacer(Modifier.height(1.dp))
         ProviderArea(state, shown, ui, onRetry, firstAction, onBackToPoster)
+    }
+}
+
+/** Reserve the logo's space while it loads. Only use the text once there is no usable logo. */
+@Composable
+private fun WatchNowTitle(title: WatchNow.Title, waitingForDetails: Boolean) {
+    val context = LocalContext.current
+    val url = title.logo("w500")
+    var unreadable by remember(url) { mutableStateOf(false) }
+    var imageFailed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        if (url != null) {
+            val ready = try {
+                kotlinx.coroutines.withTimeoutOrNull(6_000) {
+                    LogoCheck.check(context, url)
+                    LogoCheck.readable[url]
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            unreadable = ready != true
+        }
+    }
+    val readable = url?.let { LogoCheck.readable[it] }
+    when {
+        url != null && readable == true && !imageFailed -> {
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).size(600, 144).crossfade(false).build()
+            }
+            Box(Modifier.padding(top = 10.dp).height(36.dp).widthIn(max = 300.dp), contentAlignment = Alignment.CenterStart) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = title.title,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                    onError = { imageFailed = true },
+                    modifier = Modifier.height(36.dp).widthIn(max = 300.dp),
+                )
+            }
+        }
+        (url == null && waitingForDetails) || (url != null && readable == null && !unreadable) -> {
+            Spacer(Modifier.height(46.dp))
+        }
+        else -> Text(
+            title.title, fontSize = 32.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-1.1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
