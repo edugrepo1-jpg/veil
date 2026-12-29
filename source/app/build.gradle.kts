@@ -9,6 +9,10 @@ plugins {
 // profile, weather city) can end up in an APK that's handed to other people. They get only Veil's shared,
 // public app IDs below; everything else is set on each TV with the phone setup page.
 val officialRelease = findProperty("veilRelease") == "true"
+val updateRepo = (findProperty("veilUpdateRepo") as? String) ?: "trbrnt/Veil"
+require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(updateRepo)) {
+    "veilUpdateRepo must be a GitHub repository in owner/name format"
+}
 val keys = Properties().apply {
     val f = rootProject.file("keys.properties")
     // Read as UTF-8 so values like non-English city names (é, ø, ü) survive.
@@ -91,6 +95,7 @@ android {
         // Lighter graphics for slow TVs (see AGENT_INSTALL.md). Off unless keys.properties has LITE_MODE=true.
         // True only in official releases: those update themselves from GitHub Releases.
         buildConfigField("boolean", "OFFICIAL", officialRelease.toString())
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
         buildConfigField("boolean", "LITE_MODE", (keys.getProperty("LITE_MODE", "false").trim() == "true").toString())
     }
 

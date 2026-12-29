@@ -1,89 +1,160 @@
-# Builds an official Veil release from the source in this repo, signs it with Veil's release key
-# (repository secrets) and publishes it as a GitHub Release. Veil installs from this workflow's releases
-# update themselves from here: every published release is offered to every TV as an update (a draft only
-# once it's published). Run it from the Actions tab: "Release" → "Run workflow".
-#
-# Official builds never read keys.properties (-PveilRelease=true): they contain only Veil's shared, public
-# app IDs. Everything personal is set on each TV with the phone setup page.
-name: Release
+name: Release do Veil
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/veil-release-version']
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, like 3.0.0 (must be higher than the last one)"
+        description: "Versão maior que a última publicada (ex.: 3.4.3)"
         required: true
       notes:
-        description: "What's new: 1-4 lines, each starting with '- ' (shown on the TV, the website and here)"
+        description: "Notas desta versão"
         required: false
       draft:
-        description: "Draft (not offered as an update until published)"
+        description: "Salvar como rascunho"
         type: boolean
         default: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: veil-signed-release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: veil-release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
+          cache: gradle
 
-      - name: Check the version
+      - name: Validar a versão
+        id: version
         env:
-          V: ${{ inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: |
-          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 3.0.0"; exit 1; }
-          if git ls-remote --tags origin "refs/tags/v$V" | grep -q .; then echo "::error::v$V already exists"; exit 1; fi
-          # TVs only take a release whose version is higher than theirs (major*10000 + minor*100 + patch).
-          code() { IFS=. read -r a b c <<< "$1"; echo $((a * 10000 + b * 100 + c)); }
-          last=$(git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-            | while read -r t; do echo "$(code "$t") $t"; done | sort -n | tail -1 | cut -d' ' -f2)
-          if [ -n "$last" ] && [ "$(code "$V")" -le "$(code "$last")" ]; then
-            echo "::error::$V isn't higher than the latest release, v$last"; exit 1
+          version="${REQUESTED_VERSION:-$(cat .github/veil-release-version)}"
+          if ! [[ "$version" =~ ^[1-9][0-9]{0,4}\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
+            echo "::error::Use uma versão como 3.4.2, com dois dígitos no máximo para minor e patch."
+            exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$version"
+          code=$((major * 10000 + minor * 100 + patch))
+          last_code=$(git ls-remote --tags --refs origin 'refs/tags/v*' |
+            awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {
+              split(substr($2, 12), v, ".")
+              if (v[2] <= 99 && v[3] <= 99) {
+                code = v[1] * 10000 + v[2] * 100 + v[3]
+                if (code > max) max = code
+              }
+            } END { print max + 0 }')
+          if (( code <= last_code )); then
+            echo "::error::A versão deve ser maior que as versões já publicadas."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VEIL_VERSION=$version" >> "$GITHUB_ENV"
+          echo "VEIL_VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - name: Preparar o SDK Android
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-34/android.jar" || ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;34.0.0'
           fi
 
-      - name: Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+      - name: Testar o launcher
+        working-directory: source
+        run: |
+          bash ./gradlew --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug \
+            -PveilUpdateRepo="$GITHUB_REPOSITORY"
 
-      - name: Build and sign
+      - name: Compilar e assinar o APK
         working-directory: source
         env:
           VEIL_KEYSTORE_B64: ${{ secrets.VEIL_KEYSTORE_B64 }}
           VEIL_KEYSTORE_PASSWORD: ${{ secrets.VEIL_KEYSTORE_PASSWORD }}
-          VEIL_KEY_ALIAS: ${{ secrets.VEIL_KEY_ALIAS }}
-          V: ${{ inputs.version }}
+          VEIL_KEY_ALIAS: ${{ vars.VEIL_KEY_ALIAS }}
         run: |
+          test -n "$VEIL_KEYSTORE_B64" && test -n "$VEIL_KEYSTORE_PASSWORD" && test -n "$VEIL_KEY_ALIAS"
           test ! -e keys.properties
-          echo "$VEIL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/veil.p12"
-          export VEIL_KEYSTORE="$RUNNER_TEMP/veil.p12"
-          bash ./gradlew :app:assembleRelease -PveilRelease=true -PveilVersion="$V" --no-daemon --console=plain
-          rm -f "$RUNNER_TEMP/veil.p12"
-          mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk "../dist/veil-$V.apk"
-          cd ../dist && sha256sum "veil-$V.apk" > "veil-$V.apk.sha256"
+          umask 077
+          export VEIL_KEYSTORE="$(mktemp "$RUNNER_TEMP/veil.XXXXXXXX.keystore")"
+          trap 'rm -f "$VEIL_KEYSTORE"' EXIT
+          printf '%s' "$VEIL_KEYSTORE_B64" | base64 -d > "$VEIL_KEYSTORE"
+          unset VEIL_KEYSTORE_B64
+          bash ./gradlew --no-daemon --console=plain :app:assembleRelease \
+            -PveilRelease=true -PveilVersion="$VEIL_VERSION" -PveilUpdateRepo="$GITHUB_REPOSITORY"
 
-      - name: Publish the release
+      - name: Verificar compatibilidade com a Mi Box
+        env:
+          EXPECTED_SIGNER: ${{ vars.VEIL_SIGNER_SHA256 }}
+        run: |
+          apk="source/app/build/outputs/apk/release/app-release.apk"
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          test -n "$EXPECTED_SIGNER"
+          signature=$("$tools/apksigner" verify --min-sdk-version 28 --print-certs "$apk" |
+            sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p')
+          if [[ "$signature" != "$EXPECTED_SIGNER" ]]; then
+            echo "::error::O certificado diverge da assinatura do Veil da Mi Box."
+            exit 1
+          fi
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -F "package: name='dev.veil.launcher' versionCode='$VEIL_VERSION_CODE' versionName='$VEIL_VERSION'" <<< "$badging"
+          printf 'Assinatura conferida para Android 9 ou superior.\n'
+          mkdir -p dist
+          cp "$apk" "dist/veil-$VEIL_VERSION.apk"
+          cd dist
+          sha256sum "veil-$VEIL_VERSION.apk" > "veil-$VEIL_VERSION.apk.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veil-release-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: veil-release-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publicar no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
           NOTES: ${{ inputs.notes }}
           DRAFT: ${{ inputs.draft }}
         run: |
+          asset="veil-$VERSION.apk"
+          (cd dist && sha256sum --check "$asset.sha256")
           {
-            echo "${NOTES:-Veil $V}"
-            echo
-            echo "Install or update: https://trbrnt.github.io/Veil/"
-            echo
-            echo "SHA-256 of veil-$V.apk: \`$(cut -d' ' -f1 "dist/veil-$V.apk.sha256")\`"
-          } > notes.md
+            printf '%s\n\n' "${NOTES:-- Atualização do Veil para Mi Box assinada com o certificado da instalação existente.}"
+            printf 'Install or update: https://github.com/%s/releases/tag/v%s\n\n' "$GH_REPO" "$VERSION"
+            printf 'SHA-256 of %s: \x60%s\x60\n' "$asset" "$(cut -d ' ' -f 1 "dist/$asset.sha256")"
+          } > release-notes.md
           flags=()
-          [ "$DRAFT" = "true" ] && flags+=(--draft)
-          gh release create "v$V" "dist/veil-$V.apk" "dist/veil-$V.apk.sha256" \
-            --title "Veil $V" --notes-file notes.md --target "$GITHUB_SHA" "${flags[@]}"
+          if [[ "$DRAFT" == true ]]; then flags+=(--draft); fi
+          gh release create "v$VERSION" "dist/$asset" "dist/$asset.sha256" \
+            --title "Veil $VERSION para Mi Box" --notes-file release-notes.md --target "$GITHUB_SHA" "${flags[@]}"

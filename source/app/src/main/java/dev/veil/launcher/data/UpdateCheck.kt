@@ -13,7 +13,7 @@ import java.time.Instant
  *    don't count), and are updated by rebuilding (AGENT_INSTALL.md).
  */
 object UpdateCheck {
-    const val REPO = "trbrnt/Veil"
+    const val REPO = BuildConfig.UPDATE_REPO
     private const val BIRDY_REPO = "BIRDY141/Birdy-Patches"
     const val BIRDY_RELEASES = "https://github.com/$BIRDY_REPO/releases"
     // This project's BirdyTV build used patch v2.10.0. The APK version itself is YouTube's version.
@@ -65,8 +65,10 @@ object UpdateCheck {
 
     /** "v3.1.0" → 30100, the same rule as the build (major·10000 + minor·100 + patch). */
     fun codeOf(tag: String): Int? {
-        val v = tag.removePrefix("v").split('.').map { it.toIntOrNull() ?: return null }
-        return if (v.size == 3) v[0] * 10_000 + v[1] * 100 + v[2] else null
+        val parts = stableTag.matchEntire(tag)?.groupValues?.drop(1) ?: return null
+        val (major, minor, patch) = parts.map { it.toIntOrNull() ?: return null }
+        if (major !in 0..99_999 || minor !in 0..99 || patch !in 0..99) return null
+        return (major * 10_000 + minor * 100 + patch).takeIf { it > 0 }
     }
 
     /**
@@ -79,15 +81,20 @@ object UpdateCheck {
         }.getOrNull() ?: return null
         if (code != 200) return null
         val all = runCatching { JSONArray(text) }.getOrNull() ?: return null
-        val releases = (0 until all.length()).map { all.getJSONObject(it) }
+        val releases = (0 until all.length()).mapNotNull { all.optJSONObject(it) }
             .filter { !it.optBoolean("draft") && codeOf(it.optString("tag_name")) != null }
             .sortedByDescending { codeOf(it.optString("tag_name"))!! }
-        val r = releases.firstOrNull() ?: return null
+        val (r, apk) = releases.firstNotNullOfOrNull { release ->
+            val assets = release.optJSONArray("assets") ?: return@firstNotNullOfOrNull null
+            val asset = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                .firstOrNull {
+                    it.optString("name").endsWith(".apk") &&
+                        it.optString("browser_download_url").startsWith("https://github.com/$REPO/releases/download/")
+                }
+            asset?.let { release to it }
+        } ?: return null
         val tag = r.str("tag_name") ?: return null
         val versionCode = codeOf(tag) ?: return null
-        val assets = r.optJSONArray("assets") ?: return null
-        val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull { it.optString("name").endsWith(".apk") } ?: return null
         val time = runCatching { Instant.parse(r.str("published_at")).toEpochMilli() }.getOrDefault(0L)
         val title = r.str("name") ?: tag
         return Update(
@@ -116,7 +123,7 @@ object UpdateCheck {
             if (sb.isNotEmpty()) sb.append("\n\n")
             sb.append(block); shown++
         }
-        if (shown < parts.size) sb.append("\n\nAnd ${parts.size - shown} earlier update${if (parts.size - shown > 1) "s" else ""}: see trbrnt.github.io/Veil")
+        if (shown < parts.size) sb.append("\n\nAnd ${parts.size - shown} earlier update${if (parts.size - shown > 1) "s" else ""}: see github.com/$REPO/releases")
         return sb.toString()
     }
     private const val MAX_ALL = 1_100

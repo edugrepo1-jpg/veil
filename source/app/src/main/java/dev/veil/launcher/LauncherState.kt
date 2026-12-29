@@ -404,8 +404,9 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Daily check for a newer Veil on GitHub. Default from the build (UPDATE_CHECK), switchable on the TV. */
     var updateCheck by mutableStateOf(prefs.getBoolean("update_check", BuildConfig.UPDATE_CHECK))
         private set
+    private val updateSource = "${BuildConfig.UPDATE_REPO}:${BuildConfig.OFFICIAL}"
     private var latestUpdate by mutableStateOf(
-        prefs.getString("update_sha", null)?.let {
+        prefs.getString("update_sha", null)?.takeIf { prefs.getString("update_source", null) == updateSource }?.let {
             dev.veil.launcher.data.UpdateCheck.Update(
                 it, prefs.getLong("update_time", 0), prefs.getString("update_title", "").orEmpty(),
                 prefs.getInt("update_code", 0), prefs.getString("update_apk", null), prefs.getString("update_sha256", null),
@@ -464,7 +465,8 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     var updateChecking by mutableStateOf(false)
         private set
     /** When GitHub was last asked (either way), for the menu. */
-    val lastUpdateCheck: Long get() = prefs.getLong("update_checked", 0)
+    val lastUpdateCheck: Long
+        get() = if (prefs.getString("update_check_source", null) == updateSource) prefs.getLong("update_checked", 0) else 0
 
     /** "Check for updates now" in the Veil menu: asks GitHub right away and says what it found. */
     fun checkForUpdateNow() {
@@ -475,7 +477,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
             val u = withContext(Dispatchers.IO) { dev.veil.launcher.data.UpdateCheck.latest() }
             updateChecking = false
             if (u == null) { showToast("Não foi possível acessar o GitHub. Tente de novo em instantes."); return@launch }
-            prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply()
+            markUpdateChecked(System.currentTimeMillis())
             saveUpdate(u)
             // Asked on purpose: show it even if it was hidden before.
             if (hiddenUpdate == u.id) { hiddenUpdate = null; prefs.edit().remove("update_hidden").apply() }
@@ -524,19 +526,23 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (!updateCheck) return
         val now = System.currentTimeMillis()
         if (android.os.SystemClock.elapsedRealtime() < 3 * 60_000L) return
-        if (now - prefs.getLong("update_checked", 0) < 24 * 3600_000L) return
-        prefs.edit().putLong("update_checked", now).apply()
+        if (now - lastUpdateCheck < 24 * 3600_000L) return
+        markUpdateChecked(now)
         scope.launch {
             val u = withContext(Dispatchers.IO) { dev.veil.launcher.data.UpdateCheck.latest() } ?: return@launch
             saveUpdate(u)
         }
     }
 
+    private fun markUpdateChecked(time: Long) {
+        prefs.edit().putLong("update_checked", time).putString("update_check_source", updateSource).apply()
+    }
+
     private fun saveUpdate(u: dev.veil.launcher.data.UpdateCheck.Update) {
         latestUpdate = u
         prefs.edit().putString("update_sha", u.id).putLong("update_time", u.time).putString("update_title", u.title)
             .putInt("update_code", u.code).putString("update_apk", u.apk).putString("update_sha256", u.sha256)
-            .putString("update_notes", u.notes).apply()
+            .putString("update_notes", u.notes).putString("update_source", updateSource).apply()
     }
 
     /** Ambient's slideshow: striking photos from Wallhaven (on), or the Continue Watching artwork (off). */

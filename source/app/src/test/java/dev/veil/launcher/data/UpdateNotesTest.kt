@@ -27,6 +27,15 @@ class UpdateNotesTest {
         assertNull(UpdateCheck.birdyPatchAvailable("v2.11.0", known + 1))
     }
 
+    @Test fun releaseVersionCodesMatchTheAndroidVersionAndRejectInvalidTags() {
+        assertEquals(30402, UpdateCheck.codeOf("v3.4.2"))
+        assertEquals(30500, UpdateCheck.codeOf("3.5.0"))
+        assertNull(UpdateCheck.codeOf("v3.4.102"))
+        assertNull(UpdateCheck.codeOf("v3.100.0"))
+        assertNull(UpdateCheck.codeOf("v999999999.4.2"))
+        assertNull(UpdateCheck.codeOf("v3.4.2-preview"))
+    }
+
     @Test fun emptyAndLong() {
         assertEquals("", UpdateCheck.notesOf(null))
         val long = UpdateCheck.notesOf("word ".repeat(300))

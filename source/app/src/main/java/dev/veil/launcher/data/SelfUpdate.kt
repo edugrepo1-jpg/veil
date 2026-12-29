@@ -53,22 +53,22 @@ object SelfUpdate {
     fun run(context: Context, apkUrl: String, sha256: String?) {
         if (busy) return
         busy = true; progress = 0f; status = "Downloading…"
+        val apk = File(context.cacheDir, "veil-update.apk")
         try {
-            val apk = File(context.cacheDir, "veil-update.apk")
             download(apkUrl, apk)
             status = "Checking the download…"
             if (sha256 != null && !sha256.equals(hash(apk), ignoreCase = true)) {
-                apk.delete(); throw IOException("The download was damaged. Try again")
+                throw IOException("The download was damaged. Try again")
             }
-            if (!sameSigner(context, apk)) {
-                apk.delete(); throw IOException("This file isn't signed by Veil, so it wasn't installed")
-            }
+            verifyUpdate(context, apk)
             status = "Installing…"
             install(context, apk)
         } catch (e: Exception) {
             Log.w(TAG, "update failed", e)
             status = e.message ?: "The update failed. Try again"
             busy = false
+        } finally {
+            apk.delete()
         }
     }
 
@@ -111,19 +111,20 @@ object SelfUpdate {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Same package, signed with the same certificate as the Veil that's running. */
-    @Suppress("DEPRECATION")
-    private fun sameSigner(context: Context, apk: File): Boolean {
+    /** Android checks the install again. Reject an unrelated, differently signed or older APK first. */
+    private fun verifyUpdate(context: Context, apk: File) {
         val pm = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-        val theirs = pm.getPackageArchiveInfo(apk.path, flags) ?: return false
-        if (theirs.packageName != context.packageName) return false
-        val mine = pm.getPackageInfo(context.packageName, flags)
-        fun certs(i: android.content.pm.PackageInfo) =
-            (if (Build.VERSION.SDK_INT >= 28) i.signingInfo?.apkContentsSigners else i.signatures)
-                ?.map { it.toByteArray().contentHashCode() }?.toSet().orEmpty()
-        val a = certs(mine); val b = certs(theirs)
-        return a.isNotEmpty() && a == b
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val update = pm.getPackageArchiveInfo(apk.path, flags)
+        val expected = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
+        val actual = update?.signingInfo?.apkContentsSigners?.toSet().orEmpty()
+        if (update == null || update.packageName != context.packageName || expected.isEmpty() || expected != actual) {
+            throw IOException("This file isn't signed by Veil, so it wasn't installed")
+        }
+        if (update.longVersionCode <= installed.longVersionCode) {
+            throw IOException("A versão baixada é igual ou anterior à versão instalada.")
+        }
     }
 
     private fun install(context: Context, apk: File) {

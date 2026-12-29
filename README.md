@@ -24,8 +24,10 @@ Big artwork, what you're watching, your apps, and a store of open-source TV apps
 
 ## Install
 
+**Mi Box com a versão personalizada** · Baixe o APK assinado nas [releases deste repositório](https://github.com/edugrepo1-jpg/veil/releases/latest) e instale como atualização sobre o Veil existente. Depois dessa primeira atualização, o Veil consulta este repositório automaticamente. O Android pode pedir a confirmação da instalação.
+
 > [!NOTE]
-> Veil is made and tested on the Google TV Streamer; reports from other TVs are very welcome in [Issues](https://github.com/trbrnt/Veil/issues).
+> As instruções a seguir são da distribuição original. Veil is made and tested on the Google TV Streamer; reports from other TVs are very welcome in [Issues](https://github.com/trbrnt/Veil/issues).
 
 <img src="assets/installer-app.png" align="right" width="290" alt="The Veil app on a phone, installing Veil on a TV: paired, connected, downloaded with the checksum verified, the TV's settings saved">
 
@@ -129,7 +131,7 @@ For Netflix, download the CSV from **Netflix → Profile → Watch history → D
 
 **Ao vivo.** Open **Ao vivo** from the Home app row (when UniTV is installed) for the dedicated **Ao vivo** screen: a full screen (not a collapsible row) with fixed shortcuts for Globo, SBT and Canais 24h, plus a scrollable six-column grid of every channel UniTV exposes. While the full list has not been scanned yet, the grid shows the 24h channels and a hint that channels update automatically when the TV sits idle on Home. The full list is cached on the TV and refreshed in the background after 6 hours; a scan only replaces the cache after confirming the top and the natural end of UniTV's list, failures keep the previous list and wait at least 30 minutes before retrying, and any remote key cancels the scan and returns to Veil. Automatic visits to UniTV do not count as usage. Globo and SBT use locally bundled brand art. [TV Globo logo](https://commons.wikimedia.org/wiki/File:TV_Globo_logo_(April_2025).png) and [SBT logo](https://commons.wikimedia.org/wiki/File:Logotipo_do_SBT_(2025).png) are from Wikimedia Commons.
 
-**Automatic check** in the Veil menu also checks the Birdy Patches releases when BirdyTV is installed. A newer stable patch for the BirdyTV build used by this fork appears in the Veil menu. Applying that patch requires building and signing a new BirdyTV APK. For this local Veil build, use a compatible signed APK to update.
+**Automatic check** in the Veil menu also checks the Birdy Patches releases when BirdyTV is installed. A newer stable patch for the BirdyTV build used by this fork appears in the Veil menu. Applying that patch requires building and signing a new BirdyTV APK. Mi Box builds signed by this repository update through its GitHub Releases.
 
 ## Where to watch
 
@@ -266,7 +268,9 @@ Esta versão inclui as alterações sob medida para a Mi Box e parte do [Veil or
 
 O workflow [Build e testes Android](https://github.com/edugrepo1-jpg/veil/actions/workflows/android.yml) compila o launcher da TV e o app do celular no GitHub. Ele executa os testes locais à JVM e o Android Lint dos dois módulos. Os APKs de teste ficam em **Artifacts** na página da execução bem-sucedida.
 
-Esses APKs usam a assinatura de depuração do runner. Para atualizar instalações mantendo dados, o novo APK precisa usar a mesma assinatura da sua instalação Android.
+Os APKs de teste usam a assinatura de depuração do runner. Os APKs de atualização saem no workflow [Release do Veil](.github/workflows/release.yml) com a mesma assinatura da versão distribuída para a Mi Box e com o pacote `dev.veil.launcher`.
+
+Para publicar pelo GitHub, aumente o número em [`.github/veil-release-version`](.github/veil-release-version) na branch `main`. O workflow compila, testa e valida pacote, versão e certificado antes de publicar. Também é possível executar manualmente em **Actions → Release do Veil**, com notas de versão e opção de rascunho.
 
 ## Build from source
 
