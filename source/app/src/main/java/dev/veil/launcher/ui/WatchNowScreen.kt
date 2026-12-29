@@ -91,9 +91,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val NOW_EDGE = 48.dp
+private val NOW_PANEL_TOP = 52.dp
 private val NOW_BG = Color(0xFF07080B)
 
-private val PILL_HEIGHT = 46.dp
+private val PILL_HEIGHT = 38.dp
 private val PILL_GAP = 10.dp
 private val PILL_ROOM = 4.dp
 private val PILL_BG_DIM = Color(0xE60B0D12)
@@ -303,7 +304,7 @@ fun WatchNowScreen(state: LauncherState) {
                             },
                             firstAction = firstAction,
                             onBackToPoster = backToPoster,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = NOW_EDGE, top = 16.dp).width(486.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = NOW_EDGE, top = NOW_PANEL_TOP).width(486.dp),
                         )
                     }
                 }
@@ -350,12 +351,8 @@ private fun HeroBackdrop(url: String?, lite: Boolean) {
 
 /**
  * Left column over the backdrop: title (logo or big text), then one compact line with the year, the age-rating
- * square, the genres and the small TMDB percentage ring, the synopsis and "Onde assistir". With the stores now
- * in a single 44 dp row of logo pills (no group lines), the synopsis keeps the standard two lines everywhere:
- * the tallest case, a two-line text title plus two synopsis lines plus the pill row, measures ~194 dp
- * (kicker 13 + title 64 + meta 26 + synopsis 28 + label 14 + spacer 1 + pills 48) against the ~244–249 dp
- * between the panel top (78 dp) and the poster rail (~322–327 dp) on 1080p, leaving ~50–55 dp of air; a
- * 36 dp logo title measures ~176 dp and a one-line text title ~162 dp (~28 dp less without an overview).
+ * square, the genres and the small TMDB percentage ring, the synopsis and "Onde assistir". Provider pills sit under the synopsis. The panel and the poster rail
+ * keep separate positions so a change of service or title doesn't move the rail.
  */
 @Composable
 private fun Panel(
@@ -642,7 +639,7 @@ private fun ProviderPill(
         glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
     ) {
         Box(
-            Modifier.height(PILL_HEIGHT).widthIn(min = 84.dp, max = 142.dp).padding(horizontal = 13.dp),
+            Modifier.height(PILL_HEIGHT).widthIn(min = 82.dp, max = 126.dp).padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             ProviderMark(provider, slug, appIcon)
@@ -658,11 +655,11 @@ private fun ProviderMark(provider: WatchNow.Provider, slug: String?, appIcon: Im
             painter = painterResource(wordmark),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(24.dp).widthIn(max = 108.dp),
+            modifier = Modifier.height(21.dp).widthIn(max = 102.dp),
         )
     } else if (appIcon != null) {
         Image(bitmap = appIcon, contentDescription = null, contentScale = ContentScale.Fit,
-            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)))
+            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
     } else {
         val context = LocalContext.current
         val url = provider.logo("w185")
@@ -678,7 +675,7 @@ private fun ProviderMark(provider: WatchNow.Provider, slug: String?, appIcon: Im
             AsyncImage(
                 model = request, contentDescription = null, contentScale = ContentScale.Fit,
                 onSuccess = { loaded = true }, onError = { loaded = false },
-                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)),
+                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)),
             )
         }
     }

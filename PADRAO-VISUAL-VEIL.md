@@ -75,8 +75,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
     (84%), **máx. 4 linhas**, ellipsis; gêneros 11.5 sp Medium.
   - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 30 dp + `TMDB`
     10 sp SemiBold (78%); sinopse 11 sp/14 (82%), **máx. 2 linhas**; estado/mensagem 11–11.5 sp SemiBold (88%).
-  - Pílulas de provedor (Onde assistir): cápsula de 46 dp com a marca em cores. Wordmark de até 24 dp de
-    altura por 108 dp de largura, ou ícone de 32 dp. O nome é exibido quando falta a imagem da marca.
+  - Pílulas de provedor (Onde assistir): cápsula de 38 dp com a marca em cores. Wordmark de até 21 dp de
+    altura por 102 dp de largura, ou ícone de 28 dp. O nome é exibido quando falta a imagem da marca.
   - Pílula `Indisponível`: texto 12 sp SemiBold (branco 80%) + cadeado 13 dp (branco 55%), estática e não focável.
   - Rodapé de atribuição: 9 sp / 11, branco 68%, 1 linha, ellipsis.
 - **Pills e botões**: rótulo 11.5–12 sp SemiBold/Bold (apps 11.5 SemiBold; "Onde assistir" 12 Bold;
@@ -209,8 +209,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   5. `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3); 1 dp; fileira única de pílulas de provedor (`LazyRow`,
      gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base, recuada 4 dp para a 1ª
      pílula alinhar na coluna de 48 dp; fade lateral de 44 dp quando há rolagem e animações ligadas);
-  6. **Pílulas de provedor**: uma única fileira com serviços instalados primeiro. Cada pílula tem 46 dp
-     de altura, raio 50%, largura de 84 a 142 dp e fundo escuro da família cromática da marca.
+  6. **Pílulas de provedor**: uma única fileira com serviços instalados primeiro. Cada pílula tem 38 dp
+     de altura, raio 50%, largura de 82 a 126 dp e fundo escuro da família cromática da marca.
      - O wordmark oficial ocupa o centro. Na falta dele, o botão usa o ícone instalado ou o logo do catálogo.
      - A cor do acento na borda fina identifica o app instalado. O anel branco de 2 dp indica o foco.
      - OK abre o app ou a página correspondente na Play Store. O leitor de tela identifica a ação e a marca.
