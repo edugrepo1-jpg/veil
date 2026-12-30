@@ -82,7 +82,7 @@ class VeilVoiceActivity : ComponentActivity() {
     private var spoken by mutableStateOf("")
     private var closeJob: Job? = null
     private var sawLevel = false
-    private var handledPhoneResult = false
+    private var handledPhoneResult by mutableStateOf(false)
     private var question by mutableStateOf("")
     private var answer by mutableStateOf("")
     private var canSearch by mutableStateOf(false)
@@ -239,7 +239,7 @@ class VeilVoiceActivity : ComponentActivity() {
 
     private fun searchWeb() {
         val query = question.replaceFirst(
-            Regex("^(?:pesquis[ae]|busc[ae]|procur[ae])(?: no google)?(?: por)?\s+", RegexOption.IGNORE_CASE),
+            Regex("""^(?:pesquis[ae]|busc[ae]|procur[ae])(?: no google)?(?: por)?\s+""", RegexOption.IGNORE_CASE),
             "",
         ).trim().ifBlank { question }
         val url = Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", query).build()
