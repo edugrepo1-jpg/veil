@@ -2,11 +2,13 @@ package dev.veil.launcher.voice
 
 import android.Manifest
 import android.app.AlertDialog
-import android.app.SearchManager
 import android.net.Uri
 import android.text.InputType
 import android.view.WindowManager
 import android.widget.EditText
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.speech.tts.TextToSpeech
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -86,6 +89,7 @@ class VeilVoiceActivity : ComponentActivity() {
     private var question by mutableStateOf("")
     private var answer by mutableStateOf("")
     private var canSearch by mutableStateOf(false)
+    private var searchUrl by mutableStateOf<Uri?>(null)
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -144,6 +148,11 @@ class VeilVoiceActivity : ComponentActivity() {
 
     @Composable
     private fun Panel(title: String, transcript: String, active: Boolean, amplitude: Float) {
+        val url = searchUrl
+        if (url != null) {
+            SearchResults(url)
+            return
+        }
         VoiceOverlay(
             title, transcript, active, amplitude, answer,
             onSearch = if (canSearch) ::searchWeb else null,
@@ -243,12 +252,37 @@ class VeilVoiceActivity : ComponentActivity() {
             "",
         ).trim().ifBlank { question }
         val url = Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", query).build()
-        val searches = listOf(
-            Intent(Intent.ACTION_VIEW, url),
-            Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query),
-        )
-        if (searches.any { runCatching { startActivity(it) }.isSuccess }) finish()
-        else caption = "Nenhum app de pesquisa disponível na TV"
+        searchUrl = url
+    }
+
+    @Composable
+    private fun SearchResults(url: Uri) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF171722))) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Pill(onClick = { searchUrl = null }, animateFocus = false) { Text("Voltar à voz", fontSize = 13.sp) }
+                Text(question, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            AndroidView(
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                                request.url.scheme != "https" || request.url.host.isNullOrBlank()
+                        }
+                        isFocusable = true
+                        loadUrl(url.toString())
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onRelease = { view -> view.destroy() },
+            )
+        }
     }
 
     private fun startListening() {
