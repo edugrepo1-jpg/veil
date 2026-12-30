@@ -108,6 +108,9 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_HOME)
+        ) assistantAccent.hide()
         if (event.keyCode == KeyEvent.KEYCODE_HOME) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
                 UniTVSync.stopRequestedOpen()
@@ -130,11 +133,17 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            if (event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0) {
+                assistantAccent.onWindowRemoved(event.windowId)
+            }
+            return
+        }
         // Fallback: if Google's home screen still comes up (e.g. after a system event), replace it.
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString()
-        assistantAccent.onWindow(pkg, cls)
+        assistantAccent.onWindow(pkg, cls, event.windowId)
         UniTVSync.onWindowChanged(pkg, cls)
         if (cls == null) return
         // Only the TV's own home *screen* (not its other screens, like an apps list or settings).
