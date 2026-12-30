@@ -148,19 +148,6 @@
             android:exported="false"
             android:theme="@style/Theme.Veil.Voice" />
 
-        <activity-alias
-            android:name=".voice.VeilAssistEntry"
-            android:targetActivity=".voice.VeilVoiceActivity"
-            android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <action android:name="android.intent.action.VOICE_ASSIST" />
-                <action android:name="android.speech.action.WEB_SEARCH" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity-alias>
-
         <service
             android:name=".voice.VeilVoiceService"
             android:exported="true"

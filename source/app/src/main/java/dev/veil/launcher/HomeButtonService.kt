@@ -22,7 +22,7 @@ import org.json.JSONObject
 /**
  * Makes the remote's Home button open Veil. It looks at the Home key and at which app's window comes
  * to the front (to catch other home screens, and to tell UniTVSync whether UniTV is in front).
- * When Veil is Home, assist keys delivered by Android open its voice panel. Other keys pass through.
+ * The Google voice window keeps its normal behavior; Veil adds a visual accent.
  * While the user is in UniTV, the service passively reads the visible channels and history.
  *
  * For the phone companion it can also type: only when a paired phone asks, it looks at the one text field
@@ -31,6 +31,8 @@ import org.json.JSONObject
 internal const val ACTION_RESUME_VEIL = "dev.veil.launcher.action.RESUME_VEIL"
 
 class HomeButtonService : AccessibilityService() {
+
+    private val assistantAccent by lazy { dev.veil.launcher.voice.AssistantAccent(this) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -48,13 +50,14 @@ class HomeButtonService : AccessibilityService() {
     private val screenState = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             when (i?.action) {
-                Intent.ACTION_SCREEN_OFF -> UniTVSync.onScreenOff()
+                Intent.ACTION_SCREEN_OFF -> { assistantAccent.hide(); UniTVSync.onScreenOff() }
                 Intent.ACTION_SCREEN_ON -> UniTVSync.onScreenOn()
             }
         }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        assistantAccent.hide()
         UniTVSync.detach(this)
         runCatching { unregisterReceiver(screenState) }
         if (instance === this) instance = null
@@ -62,6 +65,7 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        assistantAccent.hide()
         UniTVSync.detach(this)
         runCatching { unregisterReceiver(screenState) }
         if (instance === this) instance = null
@@ -103,28 +107,7 @@ class HomeButtonService : AccessibilityService() {
         runCatching { getSystemService(WindowManager::class.java)?.removeViewImmediate(overlay) }
     }
 
-    private var pressingAssist = false
-
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_ASSIST || event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                pressingAssist = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-                    ?.activityInfo?.packageName == packageName
-            }
-            if (!pressingAssist) return false
-            if (event.action == KeyEvent.ACTION_UP) {
-                pressingAssist = false
-                if (!event.isCanceled) {
-                    val panel = Intent(this, dev.veil.launcher.voice.VeilVoiceActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    runCatching { startActivity(panel) }
-                        .onSuccess { Log.i("VeilVoice", "Painel aberto pelo botão físico de voz") }
-                        .onFailure { Log.w("VeilVoice", "Não foi possível abrir o painel pelo controle", it) }
-                }
-            }
-            return true
-        }
         if (event.keyCode == KeyEvent.KEYCODE_HOME) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
                 UniTVSync.stopRequestedOpen()
@@ -151,6 +134,7 @@ class HomeButtonService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString()
+        assistantAccent.onWindow(pkg, cls)
         UniTVSync.onWindowChanged(pkg, cls)
         if (cls == null) return
         // Only the TV's own home *screen* (not its other screens, like an apps list or settings).

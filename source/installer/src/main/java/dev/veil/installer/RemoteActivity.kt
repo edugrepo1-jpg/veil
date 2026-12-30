@@ -3,6 +3,7 @@ package dev.veil.installer
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -88,6 +89,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -443,6 +447,24 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
     }
     BackHandler(enabled = page != RemotePage.CONTROL) { page = RemotePage.CONTROL }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installedApps by remember(host) { mutableStateOf<List<TvApp>?>(null) }
+    LaunchedEffect(page, host) {
+        if (page == RemotePage.APPS) {
+            val response = requestCompanion(context, host, "/api/apps")
+            val apps = response?.optJSONArray("apps")
+            installedApps = apps?.let {
+                (0 until it.length()).mapNotNull { index ->
+                    val app = it.optJSONObject(index) ?: return@mapNotNull null
+                    val label = app.optString("label").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val pkg = app.optString("pkg").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    TvApp(label, pkg)
+                }
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -494,7 +516,18 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
                     RemotePage.NUMBERS -> NumberKeys(client)
                     RemotePage.KEYBOARD -> KeyboardPanel(client, prompt)
                     RemotePage.APPS -> {
-                        AppsGrid { link -> client.launchApp(link) }
+                        val apps = installedApps
+                        if (apps?.isEmpty() == true) Text("Nenhum app disponível na TV.", color = RMuted)
+                        AppsGrid(apps ?: TV_APPS) { target ->
+                            if (apps == null) client.launchApp(target)
+                            else scope.launch {
+                                val result = requestCompanion(context, host, "/api/apps", JSONObject().put("pkg", target))
+                                if (result?.optBoolean("ok") != true) {
+                                    toast(context, result?.optString("error")?.takeIf(String::isNotBlank)
+                                        ?: "A TV não conseguiu abrir este app.")
+                                }
+                            }
+                        }
                         Text(
                             "Protocolo Android TV Remote v2 · tronikos/androidtvremote2 (Apache-2.0) e Ayaan48/universal-tv-remote.",
                             color = RMuted, fontSize = 11.sp, lineHeight = 16.sp,
@@ -850,15 +883,46 @@ private val TV_APPS = listOf(
 )
 
 @Composable
-private fun AppsGrid(onLaunch: (String) -> Unit) {
+private fun AppsGrid(apps: List<TvApp>, onLaunch: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TV_APPS.chunked(2).forEach { row ->
+        apps.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { app ->
                     KeyButton(app.label, Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 14) { onLaunch(app.link) }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+private suspend fun requestCompanion(context: Context, host: String, path: String, body: JSONObject? = null): JSONObject? {
+    val address = CompanionActivity.url(context) ?: return null
+    val token = CompanionActivity.token(context) ?: return null
+    if (!host.equals(Uri.parse(address).host, ignoreCase = true)) return null
+    return withContext(Dispatchers.IO) {
+        try {
+            val connection = URL(address.trimEnd('/') + path).openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 2_000
+                connection.readTimeout = 3_000
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                if (body != null) {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) null
+                else JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
         }
     }
 }
