@@ -26,6 +26,8 @@ Big artwork, what you're watching, your apps, and a store of open-source TV apps
 
 **Mi Box com a versão personalizada** · Baixe o APK assinado nas [releases deste repositório](https://github.com/edugrepo1-jpg/veil/releases/latest) e instale como atualização sobre o Veil existente. Depois dessa primeira atualização, o Veil consulta este repositório automaticamente. O Android pode pedir a confirmação da instalação.
 
+**Celular Android** · Baixe o [Veil Mi Box oficial](https://github.com/edugrepo1-jpg/veil/releases/download/installer/veil-installer.apk). Ele pode ficar instalado ao lado do app da distribuição original, que conserva os próprios dados. Pareie o Veil Mi Box com a TV uma vez. As próximas versões do Veil Mi Box atualizam este mesmo app e preservam seu pareamento.
+
 > [!NOTE]
 > As instruções a seguir são da distribuição original. Veil is made and tested on the Google TV Streamer; reports from other TVs are very welcome in [Issues](https://github.com/trbrnt/Veil/issues).
 
