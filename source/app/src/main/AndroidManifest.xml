@@ -44,6 +44,7 @@
         <package android:name="com.netflix.ninja" />
         <package android:name="com.netflix.mediaclient" />
         <package android:name="com.global.unitviptv" />
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
     <application
@@ -141,5 +142,24 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <activity
+            android:name=".voice.VeilVoiceActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Veil.Voice" />
+
+        <service
+            android:name=".voice.VeilVoiceService"
+            android:exported="true"
+            android:label="Veil"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/veil_voice_interaction" />
+        </service>
+
+        <service
+            android:name=".voice.VeilVoiceSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service android:name=".voice.VeilVoiceRecognitionService" android:exported="false" />
     </application>
 </manifest>
