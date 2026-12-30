@@ -8,27 +8,36 @@ plugins {
 
 // Official releases: -PveilRelease=true -PveilVersion=1.0.0, signed with Veil's release key.
 val officialRelease = findProperty("veilRelease") == "true"
+val updateRepo = (findProperty("veilUpdateRepo") as? String) ?: "edugrepo1-jpg/veil"
+require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(updateRepo)) {
+    "veilUpdateRepo must be a GitHub owner/repository"
+}
 val releaseVersion = (findProperty("veilVersion") as String?)?.removePrefix("v")?.removePrefix("installer-v")
 val releaseCode: Int? = releaseVersion?.split('.')?.mapNotNull { it.toIntOrNull() }?.let { v ->
     require(v.size == 3) { "veilVersion must look like 1.0.0" }
     v[0] * 10_000 + v[1] * 100 + v[2]
 }
 val releaseKeystore = System.getenv("VEIL_KEYSTORE")?.takeIf { it.isNotBlank() }
+if (officialRelease) require(releaseKeystore != null && releaseCode != null) {
+    "Official releases require the Veil keystore and -PveilVersion"
+}
 
 android {
     namespace = "dev.veil.installer"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.veil.installer"
+        // The Mi Box fork has a different certificate from upstream, so both apps can coexist.
+        applicationId = if (officialRelease) "dev.veil.installer.mibox" else "dev.veil.installer"
         minSdk = 28 // Android 9: the TLS that wireless-debugging pairing needs
         targetSdk = 34
         // Source builds: version 1.2.0-remote (code 10103) adds the TV remote, so the APK installs over
         // the published 1.1.2 (10102) on the phone. Official releases still come from -PveilVersion.
         versionCode = releaseCode ?: 10104
         versionName = releaseVersion ?: "1.2.1-voz"
-        resValue("string", "veil_installer_name", "Veil")
+        resValue("string", "veil_installer_name", if (officialRelease) "Veil Mi Box" else "Veil")
         buildConfigField("boolean", "OFFICIAL", officialRelease.toString())
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {

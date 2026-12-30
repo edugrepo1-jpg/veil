@@ -1,7 +1,7 @@
 # Builds the Veil phone app (source/installer): the phone companion for Veil, which also installs Veil on a TV over Wi-Fi,
 # signs it with Veil's release key and publishes it on the GitHub Release tagged "installer". Its download
 # link never changes:
-#   https://github.com/trbrnt/Veil/releases/download/installer/veil-installer.apk
+#   https://github.com/edugrepo1-jpg/veil/releases/download/installer/veil-installer.apk
 # The release is kept (never deleted): the previous APK is renamed to veil-installer-X.Y.Z.apk, which keeps
 # its download count (the README's download badge adds up every file) and leaves old versions available.
 # Veil, install.ps1, install.sh and the phone app itself only look at releases tagged like v3.1.0, so this
@@ -23,7 +23,10 @@ permissions:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: veil-release
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -34,6 +37,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Check the version
         env:
@@ -41,7 +45,10 @@ jobs:
         run: '[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.0.0"; exit 1; }'
 
       - name: Android SDK packages
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-34/android.jar" || ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          fi
 
       - name: Tests (TV names match the other installers; the TV test is skipped here)
         working-directory: source
@@ -52,16 +59,33 @@ jobs:
         env:
           VEIL_KEYSTORE_B64: ${{ secrets.VEIL_KEYSTORE_B64 }}
           VEIL_KEYSTORE_PASSWORD: ${{ secrets.VEIL_KEYSTORE_PASSWORD }}
-          VEIL_KEY_ALIAS: ${{ secrets.VEIL_KEY_ALIAS }}
+          VEIL_KEY_ALIAS: ${{ vars.VEIL_KEY_ALIAS }}
+          EXPECTED_SIGNER: ${{ vars.VEIL_SIGNER_SHA256 }}
           V: ${{ inputs.version }}
         run: |
+          test -n "$VEIL_KEYSTORE_B64" && test -n "$VEIL_KEYSTORE_PASSWORD" && test -n "$VEIL_KEY_ALIAS" && test -n "$EXPECTED_SIGNER"
           test ! -e keys.properties
-          echo "$VEIL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/veil.p12"
-          export VEIL_KEYSTORE="$RUNNER_TEMP/veil.p12"
-          bash ./gradlew :installer:assembleRelease -PveilRelease=true -PveilVersion="$V" --no-daemon --console=plain
-          rm -f "$RUNNER_TEMP/veil.p12"
+          umask 077
+          export VEIL_KEYSTORE="$(mktemp "$RUNNER_TEMP/veil-phone.XXXXXXXX.keystore")"
+          trap 'rm -f "$VEIL_KEYSTORE"' EXIT
+          printf '%s' "$VEIL_KEYSTORE_B64" | base64 -d > "$VEIL_KEYSTORE"
+          unset VEIL_KEYSTORE_B64
+          bash ./gradlew :installer:assembleRelease -PveilRelease=true -PveilVersion="$V" \
+            -PveilUpdateRepo="$GITHUB_REPOSITORY" --no-daemon --console=plain
+          apk=installer/build/outputs/apk/release/installer-release.apk
+          sdk_tools="$ANDROID_HOME/build-tools/34.0.0"
+          signature=$("$sdk_tools/apksigner" verify --min-sdk-version 28 --print-certs "$apk" |
+            sed -n 's/^Signer #[0-9]\+ certificate SHA-256 digest: //p')
+          test "$signature" = "$EXPECTED_SIGNER"
+          IFS=. read -r major minor patch <<< "$V"
+          code=$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))
+          badging=$("$sdk_tools/aapt" dump badging "$apk")
+          grep -F "package: name='dev.veil.installer.mibox' versionCode='$code' versionName='$V'" <<< "$badging"
+          files=$(unzip -Z1 "$apk")
+          grep -Fx 'assets/voice/vosk-model-small-pt-0.3.zip' <<< "$files"
+          grep -Fx 'lib/arm64-v8a/libvosk.so' <<< "$files"
           mkdir -p ../dist
-          cp installer/build/outputs/apk/release/installer-release.apk ../dist/veil-installer.apk
+          cp "$apk" ../dist/veil-installer.apk
           cd ../dist && sha256sum veil-installer.apk > veil-installer.apk.sha256
 
       - name: Publish (keeps the release; the previous APK becomes veil-installer-X.Y.Z.apk)
@@ -75,7 +99,7 @@ jobs:
             echo
             echo "The Android phone app for Veil: your phone companion for the TV (remote and typing, what's playing, search, Share to TV, settings) and the easiest way to install Veil, over Wi-Fi with no computer."
             echo "Open this page on an Android phone on the same Wi-Fi as the TV and install **veil-installer.apk**. After that, the app updates itself."
-            echo "Step by step: https://trbrnt.github.io/Veil/#install"
+            echo "Veil para TV: https://github.com/$GITHUB_REPOSITORY/releases/latest"
             echo
             echo "SHA-256 of veil-installer.apk: \`$(cut -d' ' -f1 dist/veil-installer.apk.sha256)\`"
             echo

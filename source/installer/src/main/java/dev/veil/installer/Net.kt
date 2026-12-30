@@ -9,7 +9,7 @@ import java.security.MessageDigest
 
 /** Veil's newest release and installer from GitHub. */
 object Net {
-    const val REPO = "trbrnt/Veil"
+    const val REPO = BuildConfig.UPDATE_REPO
 
     class Release(val tag: String, val url: String, val name: String, val sha256: String?, val size: Long, val notes: String = "")
 

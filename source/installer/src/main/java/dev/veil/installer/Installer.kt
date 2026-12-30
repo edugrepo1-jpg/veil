@@ -2,7 +2,6 @@ package dev.veil.installer
 
 import android.content.Context
 import android.os.Build
-import android.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -300,22 +299,11 @@ class Installer(private val context: Context) {
         backup(tv)
         if (!ask(if (installed) "Update Veil on the TV to ${rel.tag}?" else "Install Veil ${rel.tag} on the TV?")) fail("Stopped. Nothing was installed.")
 
-        var expectSetup = !installed
+        val expectSetup = !installed
         set { it.copy(busy = "Installing Veil", progress = 0f) }
-        var out = io { adb.install(apk, true) { p -> set { it.copy(progress = p) } } }
+        val out = io { adb.install(apk, true) { p -> set { it.copy(progress = p) } } }
         if ("INSTALL_FAILED_UPDATE_INCOMPATIBLE" in out || "signatures do not match" in out) {
-            done("This TV has a Veil that was built on another computer. It has to be replaced.", StepKind.WARN)
-            val settings = exportSettings(tv)
-            if (settings != null) done("Saved its settings (sign-ins and API keys stay private: you reconnect them on your phone)")
-            else done("That Veil is too old to save its settings; you'll pick them again on your phone.", StepKind.INFO)
-            if (!ask("Replace it with the official Veil?")) fail("Stopped. The old Veil is still installed.")
-            set { it.copy(busy = "Removing the old Veil") }
-            sh("pm uninstall $pkg", SLOW)
-            set { it.copy(busy = "Installing Veil", progress = 0f) }
-            out = io { adb.install(apk, false) { p -> set { it.copy(progress = p) } } }
-            expectSetup = true
-            if ("Success" !in out) fail("Installing failed: $out")
-            if (settings != null && importSettings(settings)) done("Settings restored")
+            fail("A assinatura desta atualização difere da instalada na TV. O Veil existente e seus dados foram mantidos.")
         } else if ("INSTALL_FAILED_VERSION_DOWNGRADE" in out) {
             done("This TV already has a newer Veil")
         } else if ("Success" !in out) {
@@ -421,9 +409,14 @@ class Installer(private val context: Context) {
 
     private fun backupFile(tv: TvInfo) = File(context.filesDir, "tv-backup-${tv.id.filter { it.isLetterOrDigit() }}.txt")
 
+    private fun isStockHome(component: String): Boolean =
+        Regex("""^[\w.]+/[\w.$]+$""").matches(component) &&
+            component.substringBefore('/') != pkg &&
+            !Regex("(?i)setup|recovery|fallback").containsMatchIn(component)
+
     private suspend fun stockHome(): String? = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
         .lines().map { it.trim() }
-        .firstOrNull { Regex("""^[\w.]+/[\w.$]+$""").matches(it) && pkg !in it && !Regex("(?i)setup|recovery|fallback").containsMatchIn(it) }
+        .firstOrNull(::isStockHome)
 
     /**
      * A copy of the backup also lives on the TV, in a folder only ADB can reach that stays when Veil is removed,
@@ -491,19 +484,6 @@ class Installer(private val context: Context) {
     private suspend fun readBackup(tv: TvInfo): Map<String, String>? =
         backupFile(tv).takeIf { it.exists() }?.readText()?.let { parseBackup(it) } ?: readTvBackup()?.let { parseBackup(it) }
 
-    private suspend fun exportSettings(tv: TvInfo): File? {
-        if ("result=1" !in sh("am broadcast -f 0x20 -n $pkg/.SettingsTransfer -a $pkg.EXPORT_SETTINGS", 45)) return null
-        val json = sh("cat /sdcard/Android/data/$pkg/files/veil-settings.json", quiet = true)
-        sh("rm /sdcard/Android/data/$pkg/files/veil-settings.json")
-        if ("veilSettings" !in json) return null
-        return File(context.filesDir, "veil-settings-${tv.id.filter { it.isLetterOrDigit() }}.json").apply { writeText(json) }
-    }
-
-    private suspend fun importSettings(file: File): Boolean {
-        val b64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-        return "result=1" in sh("am broadcast -f 0x20 -n $pkg/.SettingsTransfer -a $pkg.IMPORT_SETTINGS --es b64 $b64", 45, quiet = true)
-    }
-
     // ---- Remove (install.ps1: Remove-Veil) ----
 
     private suspend fun remove(tv: TvInfo) {
@@ -511,9 +491,18 @@ class Installer(private val context: Context) {
         if (bk == null) done("No saved settings for this TV. Veil's own changes are undone; the rest stays as it is.", StepKind.WARN)
         if (!ask("Remove Veil and restore the TV's original settings?", defaultYes = false)) fail("Stopped. Nothing was changed.")
         set { it.copy(busy = "Restoring the TV") }
+        val home = bk?.get("home_activity")?.takeIf(::isStockHome) ?: stockHome()
+            ?: fail("Ative o launcher original da TV antes de remover o Veil.")
+        val homePackage = home.substringBefore('/')
+        sh("pm enable --user 0 ${quote(homePackage)}", SLOW)
+        if (tv.sdk >= 29) sh("cmd role add-role-holder --user 0 android.app.role.HOME ${quote(homePackage)}", SLOW)
+        sh("cmd package set-home-activity --user 0 ${quote(home)}", SLOW)
+        val resolvedHome = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+            .lineSequence().lastOrNull { isStockHome(it.trim()) }?.trim()
+        if (resolvedHome?.substringBefore('/') != homePackage) {
+            fail("A TV ainda não confirmou outro launcher padrão. O Veil continua instalado.")
+        }
         if (bk != null) {
-            bk["home_role"]?.takeIf { it.isNotBlank() && tv.sdk >= 29 }?.let { sh("cmd role add-role-holder --user 0 android.app.role.HOME $it") }
-            bk["home_activity"]?.takeIf { "/" in it }?.let { sh("cmd package set-home-activity --user 0 $it") }
             val saver = bk["screensaver_components"]
             if (!saver.isNullOrBlank() && saver != "null") sh("settings put secure screensaver_components $saver") else sh("settings delete secure screensaver_components")
             for (k in listOf("private_dns_mode", "private_dns_specifier")) {
