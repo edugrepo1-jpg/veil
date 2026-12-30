@@ -112,15 +112,19 @@ object SelfUpdate {
     }
 
     /** Android checks the install again. Reject an unrelated, differently signed or older APK first. */
+    @Suppress("DEPRECATION")
     private fun verifyUpdate(context: Context, apk: File) {
         val pm = context.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        // Older Android releases can omit archive SigningInfo unless the legacy flag requests certificate collection.
+        // See Android issue 159537841. Keep comparing the full nonempty signer sets in either case.
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         val installed = pm.getPackageInfo(context.packageName, flags)
         val update = pm.getPackageArchiveInfo(apk.path, flags)
-        val expected = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        val actual = update?.signingInfo?.apkContentsSigners?.toSet().orEmpty()
-        if (update == null || update.packageName != context.packageName || expected.isEmpty() || expected != actual) {
-            throw IOException("This file isn't signed by Veil, so it wasn't installed")
+        val expected = installed.signingInfo?.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: installed.signatures
+        val actual = update?.signingInfo?.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: update?.signatures
+        if (update == null || update.packageName != context.packageName || expected.isNullOrEmpty() ||
+            actual.isNullOrEmpty() || expected.toSet() != actual.toSet()) {
+            throw IOException("O Android não confirmou a assinatura do APK do Veil.")
         }
         if (update.longVersionCode <= installed.longVersionCode) {
             throw IOException("A versão baixada é igual ou anterior à versão instalada.")

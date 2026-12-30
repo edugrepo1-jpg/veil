@@ -601,7 +601,10 @@ fun UpdateDialog(state: LauncherState) {
     if (u == null) { LaunchedEffect(Unit) { close() }; return }
     val yours = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")
         .format(java.time.Instant.ofEpochSecond(dev.veil.launcher.BuildConfig.SOURCE_TIME).atZone(java.time.ZoneId.systemDefault()))
-    Dialog(onDismissRequest = { Sfx.back(); close() }) {
+    Dialog(
+        onDismissRequest = { Sfx.back(); close() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         val several = u.notes.contains(dev.veil.launcher.data.UpdateCheck.HEADING)
         Column(
             Modifier.width(if (several) 470.dp else 400.dp).clip(RoundedCornerShape(20.dp)).background(Veil.Sheet)
@@ -642,7 +645,7 @@ fun UpdateDialog(state: LauncherState) {
             val upd = dev.veil.launcher.data.SelfUpdate
             if (official) {
                 Text(
-                    "Instala em um minuto. Suas configurações, logins e tela inicial continuam como estão.",
+                    "A atualização preserva suas configurações, seus logins e sua tela inicial.",
                     fontSize = 11.sp, lineHeight = 16.sp, color = Veil.Text.copy(alpha = 0.8f),
                 )
                 upd.status?.let { msg ->
@@ -669,12 +672,12 @@ fun UpdateDialog(state: LauncherState) {
                     onClick = { close() }, padding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
                     modifier = if (official) Modifier else Modifier.focusRequester(later),
                 ) { Text("Lembrar depois", fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
-                Pill(
-                    // The menu hides it once focus has moved off the row (see VeilPanel).
-                    onClick = { state.updateDialog = false; state.menuReturn = "update-hide" },
-                    padding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
-                ) { Text("Ocultar até a próxima atualização", fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
             }
+            Pill(
+                // The menu hides it once focus has moved off the row (see VeilPanel).
+                onClick = { state.updateDialog = false; state.menuReturn = "update-hide" },
+                padding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
+            ) { Text("Ocultar até a próxima versão", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             Text("Voltar para fechar", fontSize = 8.5.sp, color = Veil.Text.copy(alpha = 0.45f))
         }
     }
