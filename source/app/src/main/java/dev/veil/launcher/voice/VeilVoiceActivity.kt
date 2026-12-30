@@ -199,7 +199,9 @@ class VeilVoiceActivity : ComponentActivity() {
 
     private fun executeVoiceCommand(text: String): Boolean {
         val state = LauncherState.active ?: return false
-        val command = keyOf(text).replaceFirst(Regex("^(abre|abra|abrir|assista|assistir|sintonize|sintonizar|coloque) "), "")
+        val command = keyOf(text)
+            .replaceFirst(Regex("^(abre|abra|abrir|assista|assistir|sintonize|sintonizar|coloque) "), "")
+            .replaceFirst(Regex("^(o|a|os|as) "), "")
         if (command.isBlank()) return false
         if (command == "configuracoes" || command == "ajustes") {
             state.openSettings()

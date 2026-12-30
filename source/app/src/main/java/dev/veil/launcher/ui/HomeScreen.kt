@@ -55,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -511,17 +510,6 @@ private fun WatchPill(
                     "NOVO", fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp, color = Veil.Ink,
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 9.dp, top = 5.dp)
                         .clip(RoundedCornerShape(50)).background(Veil.Accent).padding(horizontal = 5.dp, vertical = 1.dp),
-                )
-            }
-            // Watch progress sits on the artwork (Apple TV style), so the text lines stay free for the episode.
-            if (item.progress > 0f) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
-                )
-                ProgressLine(
-                    item.progress, color = Veil.Accent, track = Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 13.dp, end = 13.dp, bottom = 5.dp).fillMaxWidth(),
                 )
             }
         }
