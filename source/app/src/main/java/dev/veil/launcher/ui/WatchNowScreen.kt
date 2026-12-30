@@ -428,7 +428,12 @@ private fun Panel(
             availability?.let { providerPillOrder(it.providers) }.orEmpty()
         }
         val rowWidth = if (providers.isNotEmpty()) pillRowWidth(providers.size) else null
-        Column(Modifier.padding(start = PROVIDER_BLOCK_START, top = PROVIDER_BLOCK_TOP)) {
+        Column(
+            modifier = Modifier.padding(start = PROVIDER_BLOCK_START, top = PROVIDER_BLOCK_TOP),
+            horizontalAlignment = if (availability != null && providers.isEmpty()) {
+                Alignment.CenterHorizontally
+            } else Alignment.Start,
+        ) {
             Text(
                 "ONDE ASSISTIR", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = 1.3.sp, maxLines = 1, softWrap = false,
@@ -1055,7 +1060,8 @@ private fun ProviderMark(provider: WatchNow.Provider, slug: String?, appIcon: Im
 private fun UnavailablePill() {
     val shape = RoundedCornerShape(50)
     Row(
-        modifier = Modifier.height(PILL_HEIGHT).clip(shape)
+        modifier = Modifier.padding(vertical = 2.dp)
+            .height(PILL_HEIGHT).clip(shape)
             .background(PILL_BG_DIM).border(BorderStroke(1.dp, Veil.Line), shape).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

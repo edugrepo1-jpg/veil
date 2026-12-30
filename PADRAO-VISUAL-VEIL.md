@@ -211,8 +211,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 
 ### 7.2 Onde assistir
 - Backdrop full-bleed + `WatchNowArt.shade`; base `#07080B`. TopBar compacta (topo 24 dp, laterais 48 dp).
-- Painel TopStart, **52 dp abaixo da TopBar** (y = 114 dp), largura **486 dp**, x = 48 dp:
-  1. kicker `FILME`/`SÉRIE` 10.5 sp Bold acento (tracking 1.4);
+- Painel TopStart, **23 dp abaixo da TopBar**, largura **486 dp**, x = 60 dp:
+  1. rótulo `FILME`/`SÉRIE` 10.5 sp Bold na cor de acento (tracking 1.4), recuado mais 21 dp;
   2. logo (até 36 dp de altura / 300 dp) ou título 32 sp/32 ExtraBold (−1.1) até 2 linhas;
   3. **uma única linha** de metadados à esquerda, com **5 dp** entre os blocos e **altura mínima reservada de
      48 dp**: ano 12.5 sp SemiBold, `·`, quadrado de classificação + gêneros e o **badge TMDB de 22 dp**
@@ -220,11 +220,12 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
      título quando "Cores da capa" está ligado, animada em 1,1 s, senão acento do tema). Sem o texto `TMDB` ao
      lado. A altura reservada mantém a sinopse na posição aprovada;
   4. sinopse 11 sp/14 (82%), até 2 linhas (sempre 2; a fileira de pílulas tem altura fixa);
-  5. bloco `ONDE ASSISTIR` + pílulas recuado **45 dp** da borda esquerda do painel (x = 93 dp) e **4 dp** de
-     padding superior (3 dp abaixo do antigo `1 dp` do rótulo): `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3),
-     centralizado na largura da fileira (`56 dp × n + 10 dp × (n − 1)` a partir de `providerPillOrder`), e
+  5. bloco `ONDE ASSISTIR` + pílulas recuado **57 dp** da borda esquerda do painel (x = 117 dp) e **11 dp**
+     abaixo da sinopse. O rótulo de 10.5 sp Bold (tracking 1.3) fica em uma linha, centrado na largura visível
+     da fileira (`56 dp × n + 10 dp × (n − 1)` a partir de `providerPillOrder`), mesmo com um único serviço. Há
      **5 dp** entre a caixa do rótulo e o topo das pílulas (Spacer 3 dp + padding de conteúdo superior 2 dp).
-     Sem provedores/carregando/erro, o rótulo fica alinhado à esquerda do bloco. Fileira única de pílulas de
+     Com `Indisponível`, o rótulo é centralizado sobre a pílula. Durante o carregamento ou em caso de erro,
+     o rótulo fica alinhado à esquerda do bloco. A fileira de pílulas de
      provedor (`LazyRow`, gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base,
      recuada 4 dp para a 1ª pílula ficar rente ao bloco; fade lateral de 44 dp quando há rolagem e animações
      ligadas);
@@ -339,8 +340,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - Texto de © dentro de artwork/foto do Ambient.
 - Badge TMDB de 22 dp apenas no Onde assistir, com arco/trilha/glow na cor da arte do título (fallback no
   acento do tema) e sem o crédito textual `TMDB` ao lado; as variantes antigas de 26/36 dp não são usadas.
-- Bloco `ONDE ASSISTIR` + pílulas recuado 45 dp e 4 dp abaixo do antigo rótulo, com o rótulo centralizado
-  sobre a fileira; ausência de rodapé de atribuição na tela (créditos e aviso do TMDB só nos documentos).
+- Bloco `ONDE ASSISTIR` + pílulas recuado 57 dp e 11 dp abaixo da sinopse, com o rótulo centralizado
+  em uma linha sobre a fileira. Os créditos e o aviso do TMDB ficam nos documentos.
 - Pílulas de provedor não inverterem para branco no foco (anel branco 2 dp + superfície escura da marca +
   escala 1,03; em `lite`/still, só anel e escala 1): exceção à inversão do §4 para preservar as cores dos logos.
 - Pílulas de provedor não instaladas serem focáveis (OK → página do app na Play Store) e aparecerem na mesma
