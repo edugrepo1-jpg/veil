@@ -45,6 +45,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -451,10 +453,10 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tvName.ifBlank { host }, color = RText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Controle", color = RText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(7.dp).background(dot, CircleShape))
-                        Text(status, color = RMuted, fontSize = 12.sp)
+                        Text("${tvName.ifBlank { host }} · $status", color = RMuted, fontSize = 12.sp)
                     }
                 }
                 Box {
@@ -470,28 +472,6 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
                             showDevices = false
                             onForget()
                         })
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().selectableGroup()
-                    .background(RCard, RoundedCornerShape(22.dp))
-                    .border(1.dp, RLine, RoundedCornerShape(22.dp)),
-            ) {
-                RemotePage.entries.forEach { item ->
-                    val selected = item == page
-                    val shape = RoundedCornerShape(22.dp)
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
-                            .background(if (selected) RLime.copy(alpha = 0.14f) else Color.Transparent)
-                            .selectable(selected, role = Role.Tab) { page = item },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            item.label, color = if (selected) RLime else RMuted,
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        )
                     }
                 }
             }
@@ -523,6 +503,27 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
                 }
             }
         }
+            Row(
+                Modifier.widthIn(max = 504.dp).fillMaxWidth().selectableGroup()
+                    .background(RCard, RoundedCornerShape(22.dp))
+                    .border(1.dp, RLine, RoundedCornerShape(22.dp)),
+            ) {
+                RemotePage.entries.forEach { item ->
+                    val selected = item == page
+                    val shape = RoundedCornerShape(22.dp)
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                            .background(if (selected) RLime.copy(alpha = 0.14f) else Color.Transparent)
+                            .selectable(selected, role = Role.Tab) { page = item },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            item.label, color = if (selected) RLime else RMuted,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        )
+                    }
+                }
+            }
     }
 }
 
@@ -542,65 +543,125 @@ private fun ConnectionNotice(description: String, action: String, tint: Color, o
 @Composable
 private fun MainRemote(client: RemoteClient, ready: RemoteClient.Conn.Ready?, onKeyboard: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        KeyButton("Voltar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.BACK) }
-        KeyButton("Início", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.HOME) }
-        KeyButton("Menu", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MENU) }
-        KeyButton("Energia", Modifier.weight(1f).heightIn(min = 48.dp), accent = RRed, fontSize = 12) { client.press(Keys.POWER) }
+        IconKey("Energia", RemoteGlyph.POWER, Modifier.weight(1f), RRed) { client.press(Keys.POWER) }
+        KeyButton("Guia", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.GUIDE) }
+        KeyButton("Entrada", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.TV_INPUT) }
+        IconKey("Início", RemoteGlyph.HOME, Modifier.weight(1f)) { client.press(Keys.HOME) }
+    }
+
+    Box(
+        Modifier.fillMaxWidth().background(RCard, RoundedCornerShape(28.dp))
+            .border(1.dp, RLine, RoundedCornerShape(28.dp)).padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        DPad(Modifier.widthIn(max = 224.dp).fillMaxWidth(0.76f)) { client.press(it) }
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconKey("Voltar", RemoteGlyph.BACK, Modifier.weight(1f)) { client.press(Keys.BACK) }
+        KeyButton("Info", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.INFO) }
+        KeyButton("Teclado", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12, onClick = onKeyboard)
     }
 
     val volume = ready?.volume
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        if (maxWidth >= 306.dp) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RemoteRocker("Volume", Keys.VOLUME_UP, Keys.VOLUME_DOWN) { client.press(it) }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    DPad(Modifier.widthIn(max = 236.dp).fillMaxWidth()) { client.press(it) }
-                }
-                RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RemoteRocker("Volume", Keys.VOLUME_UP, Keys.VOLUME_DOWN) { client.press(it) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeyButton("Menu", Modifier.fillMaxWidth().heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MENU) }
+            val volumeLabel = when {
+                volume?.muted == true -> "Com som"
+                volume != null && volume.max > 0 -> "Mudo · ${volume.level}/${volume.max}"
+                else -> "Mudo"
             }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DPad(Modifier.widthIn(max = 200.dp).fillMaxWidth()) { client.press(it) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RemoteRocker("Volume", Keys.VOLUME_UP, Keys.VOLUME_DOWN) { client.press(it) }
-                    RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
-                }
-            }
+            KeyButton(
+                volumeLabel, Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                accent = if (volume?.muted == true) RLime else null, fontSize = 12,
+            ) { client.press(Keys.VOLUME_MUTE) }
         }
-    }
-
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (volume != null && volume.max > 0) {
-            Text(
-                "${volume.level}/${volume.max}", Modifier.align(Alignment.CenterVertically),
-                color = RMuted, fontSize = 12.sp,
-            )
-        }
-        KeyButton(
-            if (volume?.muted == true) "Com som" else "Mudo",
-            Modifier.weight(1f).heightIn(min = 48.dp),
-            accent = if (volume?.muted == true) RLime else null, fontSize = 12,
-        ) { client.press(Keys.VOLUME_MUTE) }
-        KeyButton("Teclado", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12, onClick = onKeyboard)
-        KeyButton("Ajustes", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.SETTINGS) }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        KeyButton("Retroceder", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MEDIA_REWIND) }
-        KeyButton("Play / pausa", Modifier.weight(1f).heightIn(min = 48.dp), accent = RLime, fontSize = 12) { client.press(Keys.MEDIA_PLAY_PAUSE) }
-        KeyButton("Avançar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MEDIA_FAST_FORWARD) }
+        RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
     }
     VeilPhoneVoiceButton()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconKey("Retroceder", RemoteGlyph.REWIND, Modifier.weight(1f)) { client.press(Keys.MEDIA_REWIND) }
+        IconKey("Reproduzir ou pausar", RemoteGlyph.PLAY_PAUSE, Modifier.weight(1f), RLime) {
+            client.press(Keys.MEDIA_PLAY_PAUSE)
+        }
+        IconKey("Avançar", RemoteGlyph.FORWARD, Modifier.weight(1f)) { client.press(Keys.MEDIA_FAST_FORWARD) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Buscar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.SEARCH) }
+        KeyButton("Ajustes", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.SETTINGS) }
+    }
+}
+
+private enum class RemoteGlyph {
+    POWER, HOME, BACK, REWIND, PLAY_PAUSE, FORWARD,
+}
+
+@Composable
+private fun IconKey(
+    label: String, glyph: RemoteGlyph, modifier: Modifier, accent: Color? = null, onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape).background(RCard).border(1.dp, RLine, shape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        RemoteIcon(glyph, accent ?: RText)
+    }
+}
+
+@Composable
+private fun RemoteIcon(glyph: RemoteGlyph, tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24
+        val line = Stroke(1.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun trace(vararg dots: Pair<Int, Int>) {
+            val path = Path()
+            dots.forEachIndexed { index, (x, y) ->
+                if (index == 0) path.moveTo(x * u, y * u) else path.lineTo(x * u, y * u)
+            }
+            drawPath(path, tint, style = line)
+        }
+        when (glyph) {
+            RemoteGlyph.POWER -> {
+                drawArc(tint, -54f, 288f, false, topLeft = Offset(4f * u, 4f * u),
+                    size = Size(16f * u, 16f * u), style = line)
+                trace(12 to 3, 12 to 11)
+            }
+            RemoteGlyph.HOME -> trace(3 to 11, 12 to 4, 21 to 11, 19 to 11, 19 to 20,
+                14 to 20, 14 to 14, 10 to 14, 10 to 20, 5 to 20, 5 to 11, 3 to 11)
+            RemoteGlyph.BACK -> {
+                trace(9 to 5, 4 to 10, 9 to 15)
+                trace(4 to 10, 14 to 10, 18 to 12, 19 to 15, 17 to 19, 12 to 20)
+            }
+            RemoteGlyph.REWIND -> {
+                trace(11 to 6, 4 to 12, 11 to 18, 11 to 6)
+                trace(20 to 6, 13 to 12, 20 to 18, 20 to 6)
+            }
+            RemoteGlyph.PLAY_PAUSE -> {
+                trace(4 to 6, 12 to 12, 4 to 18, 4 to 6)
+                trace(16 to 6, 16 to 18)
+                trace(20 to 6, 20 to 18)
+            }
+            RemoteGlyph.FORWARD -> {
+                trace(4 to 6, 11 to 12, 4 to 18, 4 to 6)
+                trace(13 to 6, 20 to 12, 13 to 18, 13 to 6)
+            }
+        }
+    }
 }
 
 @Composable
 private fun RemoteRocker(label: String, increase: Int, decrease: Int, onKey: (Int) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.width(52.dp).background(RCard, shape).border(1.dp, RLine, shape),
+        Modifier.width(56.dp).background(RCard, shape).border(1.dp, RLine, shape),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RepeatingKey("+", "$label mais", increase, onKey)
@@ -613,7 +674,7 @@ private fun RemoteRocker(label: String, increase: Int, decrease: Int, onKey: (In
 private fun RepeatingKey(text: String, description: String, key: Int, onKey: (Int) -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(20.dp))
             .background(if (pressed) RLime.copy(alpha = 0.18f) else Color.Transparent)
             .semantics {
                 contentDescription = description
