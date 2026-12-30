@@ -25,8 +25,8 @@ android {
         targetSdk = 34
         // Source builds: version 1.2.0-remote (code 10103) adds the TV remote, so the APK installs over
         // the published 1.1.2 (10102) on the phone. Official releases still come from -PveilVersion.
-        versionCode = releaseCode ?: 10103
-        versionName = releaseVersion ?: "1.2.0-remote"
+        versionCode = releaseCode ?: 10104
+        versionName = releaseVersion ?: "1.2.1-voz"
         resValue("string", "veil_installer_name", "Veil")
         buildConfigField("boolean", "OFFICIAL", officialRelease.toString())
     }
@@ -81,6 +81,7 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81") // same BouncyCastle line as libadb
+    implementation("com.alphacephei:vosk-android:0.3.75")
     testImplementation("junit:junit:4.13.2")
     // The PC test talks to a real TV: Conscrypt for the PC instead of the Android one.
     testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")

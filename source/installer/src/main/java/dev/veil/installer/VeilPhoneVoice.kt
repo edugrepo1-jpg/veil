@@ -1,14 +1,8 @@
 package dev.veil.installer
 
 import android.Manifest
-import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
 import android.os.SystemClock
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,38 +22,29 @@ import androidx.core.content.ContextCompat
 import dev.veil.installer.remote.VoiceRecorder
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.vosk.Recognizer
 
 @Composable
 internal fun VeilPhoneVoiceButton() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val microphone = remember { VoiceRecorder() }
-    var meterOnly by remember { mutableStateOf(false) }
-    var micTimeout by remember { mutableStateOf<Job?>(null) }
-    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    val microphone = remember { VoiceRecorder(sampleRate = 16_000) }
     var starting by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf<String?>(null) }
-    var levelJob by remember { mutableStateOf<Job?>(null) }
+    var meterRequest by remember { mutableStateOf<Job?>(null) }
+    var timeout by remember { mutableStateOf<Job?>(null) }
 
-    fun release() {
-        levelJob?.cancel()
-        recognizer?.destroy()
-        recognizer = null
-        session = null
-        micTimeout?.cancel()
-        microphone.stop()
-        meterOnly = false
-        listening = false
+    DisposableEffect(Unit) {
+        onDispose { timeout?.cancel(); meterRequest?.cancel(); microphone.stop() }
     }
-
-    DisposableEffect(Unit) { onDispose { release() } }
 
     fun start() {
         val base = CompanionActivity.url(context)
@@ -70,6 +55,15 @@ internal fun VeilPhoneVoiceButton() {
         }
         starting = true
         scope.launch {
+            val model = try {
+                LocalVoiceModel.prepare(context.applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                starting = false
+                Toast.makeText(context, "Não foi possível preparar o reconhecimento em português.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val opened = runCatching { sendVoiceSample(base, token, JSONObject().put("do", "start")) }.getOrNull()
             val id = opened?.optString("session")?.takeIf { it.isNotBlank() }
             starting = false
@@ -80,66 +74,56 @@ internal fun VeilPhoneVoiceButton() {
             }
             session = id
             fun data(action: String) = JSONObject().put("do", action).put("session", id)
-            fun finish(text: String) {
-                if (session != id) return
-                release()
-                scope.launch { runCatching { sendVoiceSample(base, token, data("result").put("text", text.take(160))) } }
-            }
-            var lastLevel = 0L
-            fun sendLevel(value: Float) {
-                val now = SystemClock.elapsedRealtime()
-                if (session != id || now - lastLevel < 105 || levelJob?.isActive == true) return
-                lastLevel = now
-                levelJob = scope.launch {
-                    runCatching { sendVoiceSample(base, token, data("level").put("level", value.toDouble())) }
-                }
-            }
-            fun startMeter() {
-                if (session != id || meterOnly) return
-                recognizer?.destroy()
-                recognizer = null
-                meterOnly = true
-                listening = true
-                Toast.makeText(context, "O reconhecimento de fala está indisponível. A onda ainda reage à voz.", Toast.LENGTH_LONG).show()
-                microphone.start(
-                    onChunk = {},
-                    onFinished = { scope.launch { finish("") } },
-                    onLevel = { value -> scope.launch { sendLevel(value) } },
-                )
-                micTimeout = scope.launch { delay(10_000); microphone.stop() }
-            }
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                startMeter()
+            val recognizer = try {
+                withContext(Dispatchers.IO) { Recognizer(model, 16_000f) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                session = null
+                runCatching { sendVoiceSample(base, token, data("cancel")) }
+                Toast.makeText(context, "O reconhecimento em português não abriu.", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            runCatching {
-                val recognition = SpeechRecognizer.createSpeechRecognizer(context)
-                recognizer = recognition
-                listening = true
-                recognition.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = Unit
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onEndOfSpeech() { listening = false }
-                    override fun onRmsChanged(rmsdB: Float) {
-                        if (rmsdB.isFinite()) sendLevel(((rmsdB + 1f) / 11f).coerceIn(0f, 1f))
+            var lastLevel = 0L
+            var recognized = ""
+            listening = true
+
+            microphone.start(
+                onChunk = { bytes ->
+                    if (recognized.isEmpty() && recognizer.acceptWaveForm(bytes, bytes.size)) {
+                        recognized = speechText(recognizer.result)
+                        if (recognized.isNotBlank()) scope.launch { microphone.stop() }
                     }
-                    override fun onResults(results: Bundle?) {
-                        finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                },
+                onFinished = {
+                    val text = try {
+                        recognized.ifBlank { speechText(recognizer.finalResult) }
+                    } finally {
+                        recognizer.close()
                     }
-                    override fun onError(error: Int) {
-                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finish("")
-                        else startMeter()
+                    scope.launch {
+                        if (session == id) {
+                            meterRequest?.cancel()
+                            timeout?.cancel()
+                            session = null
+                            listening = false
+                            runCatching { sendVoiceSample(base, token, data("result").put("text", text.take(160))) }
+                        }
                     }
-                    override fun onPartialResults(partialResults: Bundle?) = Unit
-                    override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                })
-                recognition.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                })
-            }.onFailure { startMeter() }
+                },
+                onLevel = { value ->
+                    scope.launch {
+                        val now = SystemClock.elapsedRealtime()
+                        if (session == id && now - lastLevel >= 105 && meterRequest?.isActive != true) {
+                            lastLevel = now
+                            meterRequest = scope.launch {
+                                runCatching { sendVoiceSample(base, token, data("level").put("level", value.toDouble())) }
+                            }
+                        }
+                    }
+                },
+            )
+            timeout = scope.launch { delay(10_000); microphone.stop() }
         }
     }
 
@@ -148,11 +132,10 @@ internal fun VeilPhoneVoiceButton() {
         else Toast.makeText(context, "Permita o microfone para usar a voz.", Toast.LENGTH_SHORT).show()
     }
     Button(
-        enabled = !starting && (session == null || listening),
-        modifier = Modifier.fillMaxWidth(),
+        enabled = !starting && (session == null || listening), modifier = Modifier.fillMaxWidth(),
         onClick = {
             if (session != null) {
-                if (meterOnly) microphone.stop() else recognizer?.stopListening()
+                microphone.stop()
                 listening = false
             } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 start()
@@ -160,13 +143,16 @@ internal fun VeilPhoneVoiceButton() {
         },
     ) {
         Text(when {
-            starting -> "Abrindo a voz na TV…"
+            starting -> "Preparando a voz em português…"
             listening -> "Ouvindo… toque para enviar"
             session != null -> "Entendendo…"
             else -> "Toque para falar"
         })
     }
 }
+
+private fun speechText(result: String): String =
+    runCatching { JSONObject(result).optString("text").trim() }.getOrDefault("")
 
 private suspend fun sendVoiceSample(base: String, token: String, payload: JSONObject): JSONObject =
     withContext(Dispatchers.IO) {

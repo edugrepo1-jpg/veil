@@ -12,3 +12,8 @@
 
 # The companion page talks to CompanionActivity through @JavascriptInterface methods.
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+
+# Vosk loads its ARM libraries through JNA.
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-dontwarn com.sun.jna.**

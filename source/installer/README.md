@@ -112,3 +112,8 @@ O protocolo **Android TV Remote v2** e o **pareamento do Google TV** (`polo.prot
 - **Ayaan48/universal-tv-remote** — referência (captura de voz).
 
 Nenhum arquivo de projetos GPL foi copiado; os créditos também aparecem nos cabeçalhos dos arquivos em `remote/` e no rodapé da tela do controle.
+
+## Voz em português no Veil da TV
+
+Pareie o app com o Veil e abra o controle remoto no celular. Toque em **Toque para falar** para abrir a onda na TV.
+O reconhecimento usa o modelo pequeno de português do [Vosk](https://alphacephei.com/vosk/models), com licença Apache 2.0. O APK do GitHub inclui o modelo. O celular envia à TV pareada o nível do microfone e o comando transcrito.

@@ -21,7 +21,7 @@ import kotlin.math.sqrt
  *
  * Modelled on Ayaan48/universal-tv-remote's VoiceRecorder (reference).
  */
-class VoiceRecorder {
+class VoiceRecorder(private val sampleRate: Int = 8_000) {
     private var job: Job? = null
     @Volatile private var record: AudioRecord? = null
 
@@ -32,10 +32,10 @@ class VoiceRecorder {
         val finish = { if (done.compareAndSet(false, true)) onFinished() }
         val capture = CoroutineScope(Dispatchers.IO).launch {
             try {
-                val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
+                val minBuffer = AudioRecord.getMinBufferSize(sampleRate, CHANNEL, ENCODING)
                 if (minBuffer <= 0) return@launch
                 val rec = runCatching {
-                    AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, CHANNEL, ENCODING, maxOf(minBuffer * 2, CHUNK_BYTES * 2))
+                    AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, CHANNEL, ENCODING, maxOf(minBuffer * 2, CHUNK_BYTES * 2))
                 }.getOrNull() ?: return@launch
                 if (rec.state != AudioRecord.STATE_INITIALIZED) {
                     rec.release()
@@ -73,7 +73,6 @@ class VoiceRecorder {
     }
 
     private companion object {
-        const val SAMPLE_RATE = 8000
         const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
         const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
     }
