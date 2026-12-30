@@ -109,6 +109,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-teste"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
