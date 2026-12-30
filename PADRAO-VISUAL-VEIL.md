@@ -18,15 +18,16 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   - **Exceção prevista (dupla coluna centralizada)**: "Pareie seu celular" (`CompanionScreen.kt`) e
     "Configure o Veil pelo celular" (`SetupScreen.kt`) usam **72 dp laterais e 48 dp topo/base**, com o
     conteúdo centralizado verticalmente numa Row (não têm TopBar).
-  - Outras exceções previstas: arte/backdrop full-bleed (sangra até a borda) e o texto do rodapé de
-    atribuição (começa em 48 dp, mas o container é full-width).
+  - Outras exceções previstas: arte/backdrop full-bleed (sangra até a borda).
 - **Margem superior**: 26 dp (52 px) em Home, Ao vivo, Todos os apps, Loja e Conectar;
   24 dp (48 px) em Onde assistir. A TopBar fica dentro dessa margem (Pareie/Configure: 48 dp, ver acima).
 - **Nada de texto ou controle encostando nas bordas** da tela nem nas bordas arredondadas de painéis.
   Referência mínima para respiro inferior em conteúdo rolável/rail: **≥ 24–30 dp** da borda física;
-  rodapé de atribuição: 12 dp da borda + 48 dp laterais; rail de pôsteres do Onde assistir: 28 dp da borda.
+  rail de pôsteres do Onde assistir: 28 dp da borda (não há rodapé de atribuição na tela).
 - **Alinhamento**: tudo que é texto/controle à esquerda alinha na mesma coluna de 48 dp. Não pode existir
-  texto "flutuando" no meio da tela nem deslocado para a direita de um bloco de 486 dp.
+  texto "flutuando" no meio da tela nem deslocado para a direita de um bloco de 486 dp. Exceção prevista: o
+  bloco `ONDE ASSISTIR` + pílulas do Onde assistir, recuado 45 dp e com o rótulo centralizado sobre a fileira
+  (ver §7.2 e §9).
 
 ## 2. Cores e temas
 
@@ -44,16 +45,24 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   - `Sheet` (painéis/menus): mistura do fundo do tema com 10% de branco, **alpha 0.93** (vidro fosco).
   - `Glass` = branco 8%; `GlassStrong` = branco 12%; `Line` (bordas finas) = branco 16%.
   - Fundo do Onde assistir: `#07080B`; pôster/tile: `#1A1D24`/`#232731`. As pílulas de provedor usam um
-    fundo escuro inspirado na marca, logo nas cores originais e borda branca de 2 dp quando focadas.
+    fundo escuro da família cromática da marca (55 superfícies para 78 logos), logo em cores originais numa
+    caixa de 32×24 dp e borda branca de 2 dp quando focadas.
     Tiles do Drawer: `#22252C` (foco `#2C3038`); tiles de apps na Loja usam o mesmo padrão.
 - **Uso do acento** (cor do tema, ou da arte quando "Cores da capa" está ligado):
   - Permitido em: kickers (`CONTINUAR`, `FILME`, `SÉRIE`), barra de progresso, borda fina (1 dp, 62%) das
-    pílulas de provedor instaladas no Onde assistir, chip `ATIVO`, números/realces de estatística, anel do
-    tema selecionado/seleção de chip, ponto de novidade, `NOVO`.
+    pílulas de provedor instaladas no Onde assistir, arco/trilha/glow do badge TMDB (matiz do acento do tema
+    ou da arte do título), chip `ATIVO`, números/realces de estatística, anel do tema selecionado/seleção de
+    chip, ponto de novidade, `NOVO`.
   - **Nunca** como cor de texto corrido, fundo grande ou foco. Foco é sempre inversão branco/preto.
 - **Hierarquia por alpha** (sobre `Veil.Text`): primário 1.0; secundário 0.82–0.92; terciário 0.55–0.70;
   legenda/atribuição 0.68; dica 0.45–0.55. Texto dentro de pill/linha usa `dimColor()` = alpha 0.72 do conteúdo.
-- **TMDB**: anel com trilho `#193A2D`, arco `#54DB9C` (verde), porcentagem em `Veil.Text` ExtraBold.
+- **TMDB (Onde assistir)**: badge circular de **22 dp** — disco `#121922` a 90% com fio externo branco 20%
+  (mínimo 1 px), trilha no matiz do acento (S 0,34 · V 0,25, alpha 96%) na banda 0,806–0,896 R, arco de
+  progresso com glow em 2 camadas recortado no disco na mesma banda (S 0,64–0,82 · V 0,92), pontas redondas,
+  início às 12 h no sentido horário, anel fechado sem pontas em 100%; "84" Manrope ExtraBold ~6,5 sp (tinta
+  ≈ 22,4% do diâmetro) + "%" ~44% menor e elevado 0,003 D, brancos, gap 0,014 D. Arco/trilha/glow seguem a cor
+  da arte do título quando "Cores da capa" está ligado (fallback acento do tema, transição de 1,1 s); disco e
+  fio são fixos. Sem o crédito textual `TMDB` ao lado (o leitor de tela anuncia "Avaliação TMDB 84 por cento").
   Classificação etária: quadrado com borda 1 dp branco 50%, raio 3 dp, mínimo 18 dp, texto 9.5 sp Bold.
   Gêneros: 11.5 sp Medium, branco 86%, separados por ` · `.
 
@@ -73,25 +82,28 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - **Corpo**:
   - Home hero: metadados 14 sp/18 (branco 90%); barra + texto de progresso 13 sp/16 (86%); sinopse 12 sp/15
     (84%), **máx. 4 linhas**, ellipsis; gêneros 11.5 sp Medium.
-  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; anel 24 dp + `TMDB`
-    10 sp SemiBold (78%); sinopse 11 sp/14 (82%), **máx. 2 linhas**; estado/mensagem 11–11.5 sp SemiBold (88%).
-  - Pílulas de provedor (Onde assistir): cápsula de 38 dp com a marca em cores. Wordmark de até 20 dp de
-    altura por 102 dp de largura, ou ícone de 28 dp. O nome é exibido quando falta a imagem da marca.
+  - Onde assistir (painel): ano 12.5 sp SemiBold (92%) + `·` + classificação/gêneros; badge TMDB de 22 dp
+    (proporções no §2, cor do filme); sinopse 11 sp/14 (82%), **máx. 2 linhas**; estado/mensagem 11–11.5 sp
+    SemiBold (88%).
+  - Pílulas de provedor (Onde assistir): cápsula fixa de 56×38 dp com a marca em cores numa caixa de 32×24 dp
+    (`ContentScale.Fit`). Na falta do logo empacotado, ícone do app instalado (24 dp, raio 5 dp) ou logo TMDB na
+    mesma caixa; o nome em até 2 linhas (~7,5 sp) é apenas placeholder enquanto o logo carrega.
   - Pílula `Indisponível`: texto 12 sp SemiBold (branco 80%) + cadeado 13 dp (branco 55%), estática e não focável.
-  - Rodapé de atribuição: 9 sp / 11, branco 68%, 1 linha, ellipsis.
+  - Sem rodapé de atribuição no Onde assistir: créditos e aviso do TMDB não são desenhados na tela.
 - **Pills e botões**: rótulo 11.5–12 sp SemiBold/Bold (apps 11.5 SemiBold; "Onde assistir" 12 Bold;
   "Indisponível" no Onde assistir 12 sp SemiBold; TopBar `Loja` 11 Bold; privacidade 9 sp; relógio 20 sp
   compacto / 17 sp completo; clima 14 sp).
 - **Menus**: item título 12 sp Bold + subtítulo 9 sp `dimColor()`, 1 linha com ellipsis; chips 11 sp Bold;
   cabeçalho do menu `veil` 24 sp ExtraBold (−0.8); status do updater 11 sp SemiBold no acento.
-- **Nada de texto visível abaixo de ~8.5 sp** (legendas mínimas 8.5–9 sp). Textos truncados sem `…` ou
+- **Nada de texto visível abaixo de ~8.5 sp** (legendas mínimas 8.5–9 sp; exceções: selo `NOVO` 7 sp e
+  placeholder de nome na pílula sem logo, ~7,5 sp). Textos truncados sem `…` ou
   cortados ao meio são defeito. Todos os textos visíveis em **pt-BR** (nomes de gêneros vindos do TMDB podem
   vir em inglês por decisão de design; marcas mantêm o nome original).
 
 ## 4. Formas, foco e seleção
 
 - **Escala de raios**: pill = 50% (cápsula); painéis/menus/diálogos = 20 dp; ActionSheet = 18 dp;
-  tiles de app (16:9) = 18 dp; cartões/quadros = 12–14 dp; pílula de provedor = 50% (cápsula de 44 dp;
+  tiles de app (16:9) = 18 dp; cartões/quadros = 12–14 dp; pílula de provedor = 50% (cápsula fixa de 56×38 dp;
   substitui o antigo tile de logo de provedor de 7 dp); pôster = 10 dp; quadrado de classificação = 3 dp;
   tooltip = 7 dp.
 - **Pill de vidro (padrão universal)**: fundo branco 8% + borda 1 dp branco 16%; **focada = fundo sólido
@@ -115,8 +127,8 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - **Regra de foco**: foco nunca usa a cor de acento. É inversão (fundo branco + texto escuro) em pills,
   botões, linhas de menu e ações; ou anel branco + leve escala em mídia (pôster, tile, círculo, pílula de
   provedor). Seleção é estado separado (acento/check/borda), sem preenchimento branco.
-- **Pílulas de provedor (Onde assistir)**: foco indicado pelo anel branco de 2 dp, com escala 1,03
-  em aparelhos que suportam animação. O fundo e as cores da marca permanecem legíveis no foco.
+- **Pílulas de provedor (Onde assistir)**: cápsula fixa de 56×38 dp; foco indicado pelo anel branco de 2 dp,
+  com escala 1,03 em aparelhos que suportam animação. O fundo e as cores da marca permanecem legíveis no foco.
 - **Nada não acionável pode receber foco** (pílula `Indisponível`, mensagens de estado, textos). Todo item
   focável precisa de estado de foco visível e inconfundível a ≥ 2 m. As pílulas de provedor — instaladas **e**
   não instaladas — são acionáveis e focáveis (OK abre o app ou a página da Play Store).
@@ -183,11 +195,10 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
   2. logo (até 104 dp de altura, 440 dp de largura, alinhado embaixo à esquerda) ou título 40–48 sp ExtraBold
      (até 2 linhas);
   3. linha classificação + gêneros (quadrado 18 dp + gêneros 11.5 sp);
-  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`) + anel TMDB compacto de 24 dp + `TMDB`
-     10 sp, inline à esquerda;
+  4. linha prefixo 14 sp (ex. `UniTV · Filme · 2005`, sem `Temp./Ep.`), inline à esquerda;
   5. linha de progresso (barra 132 dp × 2.5 dp) + tempo restante 13 sp;
   6. sinopse 12 sp/15 (84%), até 4 linhas.
-  Todos os dados (ano, anel, classificação, gêneros, sinopse) devem estar presentes no estado estável.
+  Todos os dados (ano, classificação, gêneros, sinopse) devem estar presentes no estado estável.
 - 24 dp; rótulo `Continuar assistindo` 12 sp Bold em 48 dp; 5 dp; fileira CW: gap 11 dp, padding de conteúdo
   48 h / 6 topo / 8 baixo, fade lateral de 130 dp quando há mais conteúdo; pills com miniatura 74×42 dp
   (cápsula), título 12 sp Bold (máx. 220 dp), linha 9.5 sp dim, barra de progresso 2.5 dp na base; selo `NOVO`
@@ -200,39 +211,51 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 
 ### 7.2 Onde assistir
 - Backdrop full-bleed + `WatchNowArt.shade`; base `#07080B`. TopBar compacta (topo 24 dp, laterais 48 dp).
-- Painel TopStart, **16 dp abaixo da TopBar**, largura **486 dp**, x = 48 dp:
+- Painel TopStart, **52 dp abaixo da TopBar** (y = 114 dp), largura **486 dp**, x = 48 dp:
   1. kicker `FILME`/`SÉRIE` 10.5 sp Bold acento (tracking 1.4);
   2. logo (até 36 dp de altura / 300 dp) ou título 32 sp/32 ExtraBold (−1.1) até 2 linhas;
-  3. **uma única linha** de metadados à esquerda: ano 12.5 sp SemiBold, `·`, quadrado de classificação +
-     gêneros, e o anel TMDB **compacto (24 dp) + `TMDB` 10 sp inline**;
+  3. **uma única linha** de metadados à esquerda, com **5 dp** entre os blocos e **altura mínima reservada de
+     48 dp**: ano 12.5 sp SemiBold, `·`, quadrado de classificação + gêneros e o **badge TMDB de 22 dp**
+     (disco escuro, fio, trilha, arco com glow e "84%" nas proporções do §2; arco/trilha/glow na cor da arte do
+     título quando "Cores da capa" está ligado, animada em 1,1 s, senão acento do tema). Sem o texto `TMDB` ao
+     lado. A altura reservada mantém a sinopse na posição aprovada;
   4. sinopse 11 sp/14 (82%), até 2 linhas (sempre 2; a fileira de pílulas tem altura fixa);
-  5. `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3); 1 dp; fileira única de pílulas de provedor (`LazyRow`,
-     gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base, recuada 4 dp para a 1ª
-     pílula alinhar na coluna de 48 dp; fade lateral de 44 dp quando há rolagem e animações ligadas);
-  6. **Pílulas de provedor**: uma única fileira com serviços instalados primeiro. Cada pílula tem 38 dp
-     de altura, raio 50%, largura de 82 a 126 dp e fundo escuro da família cromática da marca.
-     - O wordmark oficial ocupa o centro. Na falta dele, o botão usa o ícone instalado ou o logo do catálogo.
+  5. bloco `ONDE ASSISTIR` + pílulas recuado **45 dp** da borda esquerda do painel (x = 93 dp) e **4 dp** de
+     padding superior (3 dp abaixo do antigo `1 dp` do rótulo): `ONDE ASSISTIR` 10.5 sp Bold (tracking 1.3),
+     centralizado na largura da fileira (`56 dp × n + 10 dp × (n − 1)` a partir de `providerPillOrder`), e
+     **5 dp** entre a caixa do rótulo e o topo das pílulas (Spacer 3 dp + padding de conteúdo superior 2 dp).
+     Sem provedores/carregando/erro, o rótulo fica alinhado à esquerda do bloco. Fileira única de pílulas de
+     provedor (`LazyRow`, gap 10 dp, padding de conteúdo 4 dp início / 10 dp fim / 2 dp topo / 2 dp base,
+     recuada 4 dp para a 1ª pílula ficar rente ao bloco; fade lateral de 44 dp quando há rolagem e animações
+     ligadas);
+  6. **Pílulas de provedor**: uma única fileira com serviços instalados primeiro. Cada pílula tem **56×38 dp
+     fixos**, raio 50% e fundo escuro da família cromática da marca (55 superfícies; 78 logos empacotados; os
+     11 planos revendidos reaproveitam o logo do serviço-base).
+     - O logo empacotado (`provider_icon_<slug>.png`, origem e licença no README) ocupa o centro numa caixa de
+       **32×24 dp** (`ContentScale.Fit`). Na falta dele, o botão usa o ícone instalado (24 dp, raio 5 dp) ou o
+       logo do catálogo TMDB na mesma caixa; o nome em até 2 linhas (~7,5 sp) é só placeholder de carregamento
+       (ou quando não há URL de logo).
      - A cor do acento na borda fina identifica o app instalado. O anel branco de 2 dp indica o foco.
      - OK abre o app ou a página correspondente na Play Store. O leitor de tela identifica a ação e a marca.
      - Navegação: LEFT trava na 1ª pílula e RIGHT na última (não sobe para a TopBar); DOWN volta ao pôster em
        foco; OK no pôster continua abrindo o primeiro app instalado do título, se houver;
   7. **sem provedores** (nenhuma loja no Brasil): pílula estática `Indisponível` (cadeado 13 dp + texto 12 sp
-     SemiBold branco 80%, fundo `#0B0D12` 90%, borda 1 dp `Veil.Line`, mesma altura de 44 dp), **não focável**
+     SemiBold branco 80%, fundo `#0B0D12` 90%, borda 1 dp `Veil.Line`, altura de 38 dp), **não focável**
      (não há ação). Substitui a frase "Não está disponível para streaming no Brasil."; sem ponto final.
 - Rail de pôsteres: ancorado embaixo à esquerda, bottom 28 dp, pôsteres 110×165 dp (raio 10 dp, gap 12 dp,
   padding 48 h, fade de 130 dp).
-- Rodapé de atribuição (único lugar do crédito): full-width, alinhado à esquerda em 48 dp, bottom 12 dp:
-  `Dados via JustWatch · TMDB  ·  Este produto usa a API do TMDB, mas não é endossado ou certificado pelo TMDB.`
-  em 9 sp/11, branco 68%, 1 linha. **Nunca** no cabeçalho ou no meio do painel.
+- **Sem rodapé de atribuição**: a tela não desenha o crédito `Dados via JustWatch · TMDB` nem o aviso do TMDB
+  (ficam apenas nos documentos e nos dados do app). Nada de crédito flutuando no vazio, no cabeçalho ou no
+  meio do painel.
 - Estados: catálogo vazio/carregando = mensagem centralizada à esquerda em 48 dp (título 24 sp ExtraBold,
   sub 12 sp, pill `Tentar de novo`); provedores = `Consultando onde assistir…` 11 sp (68%) ou falha com
   "Não foi possível consultar onde assistir." 11 sp (82%) + pill `Tentar de novo` 11 sp Bold (focável; primeiro
   foco via `firstAction`); sem provedores = pílula estática `Indisponível` (item 7, não focável).
-- **Altura do painel** (painel em y = 78 dp, largura 486 dp): kicker 13 + logo (10 + até 36 = 46) ou título
-  32 sp/32 até 2 linhas (64) + meta 26 + sinopse 11 sp/14 até 2 linhas (28) + `ONDE ASSISTIR` (1 + 13 = 14) +
-  1 dp + fileira 48 (44 + 2+2) = **pior caso ~194 dp** (logo ~176 dp; título de 1 linha ~162 dp; sem sinopse
-  −28 dp). Base em ~272 dp, com **~50–55 dp de folga** até o rail de pôsteres (~322–327 dp).
-- Em 0 provedores não pode haver crédito flutuando no vazio; o rodapé fixo é o único crédito.
+- **Altura do painel** (largura 486 dp): kicker 13 + logo (10 + até 36 = 46) ou título 32 sp/32 até 2 linhas
+  (32–64) + meta 48 + sinopse 11 sp/14 até 2 linhas (28) + bloco `ONDE ASSISTIR`/pílulas
+  (4 + rótulo 13 + 3 + fileira 42 = 62) = **~183–215 dp** (logo 197 dp; título de 1 linha 183 dp; título de
+  2 linhas 215 dp; sem sinopse −28 dp). O rail de pôsteres fica ancorado embaixo (bottom 28 dp).
+- Em 0 provedores não pode haver crédito flutuando no vazio; a tela não tem rodapé nem crédito visível.
 
 ### 7.3 Ao vivo
 - Catálogo "Ao vivo" (direção A aprovada): fundo sólido `Veil.Bg`; padding top 26 dp; TopBar compacta 48 dp.
@@ -314,18 +337,22 @@ Regra de ouro: **um desvio visível em relação a este documento é um achado "
 - TopBar compacta em Home/Onde assistir/Ao vivo vs completa em Todos os apps/Loja (§5).
 - Gêneros em inglês quando o TMDB pt-BR devolve em inglês.
 - Texto de © dentro de artwork/foto do Ambient.
-- Anel TMDB de 26 dp (compacto) tanto na Home quanto no Onde assistir; a variante de 36 dp não é usada em tela.
-- Pílulas de provedor não inverterem para branco no foco (anel branco 2 dp + container `#1B1F29` + escala
-  1.03/glow 14 dp em `lite` só anel/container): exceção à inversão do §4 para preservar as cores
-  oficiais/prata do wordmark.
-- Pílulas de provedor não instaladas serem focáveis (OK → página do app na Play Store) e aparecerem em
-  cinza/prata ao lado das instaladas na mesma fileira, sem grupos nem rótulos.
-- Wordmarks oficiais instalados manterem as cores da marca sobre `#0B0D12` mesmo quando o contraste WCAG fica
-  entre 3,6:1 e 4,9:1 (Netflix 3,9:1, Paramount+ 4,0:1, Looke 3,6:1, Prime Video 4,9:1 — as únicas nessa
-  faixa; as demais ficam entre 6,0:1 e 19,4:1), como na referência do usuário (NETFLIX vermelho em pílula preta).
-- Provedor sem wordmark local usar o logo TMDB (22 dp; cinza dessaturado se não instalado) ou, sem logo, um
-  disco monograma neutro — nunca o nome em texto.
-- Acento vindo da arte quando "Cores da capa" está ligado (pode diferir do acento do tema).
+- Badge TMDB de 22 dp apenas no Onde assistir, com arco/trilha/glow na cor da arte do título (fallback no
+  acento do tema) e sem o crédito textual `TMDB` ao lado; as variantes antigas de 26/36 dp não são usadas.
+- Bloco `ONDE ASSISTIR` + pílulas recuado 45 dp e 4 dp abaixo do antigo rótulo, com o rótulo centralizado
+  sobre a fileira; ausência de rodapé de atribuição na tela (créditos e aviso do TMDB só nos documentos).
+- Pílulas de provedor não inverterem para branco no foco (anel branco 2 dp + superfície escura da marca +
+  escala 1,03; em `lite`/still, só anel e escala 1): exceção à inversão do §4 para preservar as cores dos logos.
+- Pílulas de provedor não instaladas serem focáveis (OK → página do app na Play Store) e aparecerem na mesma
+  fileira das instaladas, sem grupos nem rótulos, com a mesma superfície escura da marca e o logo em cores
+  originais; só a borda fina (acento 62% nas instaladas; `Veil.Line` nas demais) as distingue.
+- Logos empacotados manterem as cores originais sobre a superfície escura da marca mesmo quando o contraste
+  WCAG fica abaixo de 4,5:1, como na referência do usuário.
+- Provedor sem logo empacotado usar o ícone do app instalado (24 dp, raio 5 dp) ou o logo TMDB (24 dp,
+  `ContentScale.Fit`) na caixa de 32×24 dp; o nome em até 2 linhas (~7,5 sp) é só placeholder enquanto o logo
+  carrega ou quando não há URL de logo — nunca um fallback final em texto.
+- Acento vindo da arte quando "Cores da capa" está ligado (pode diferir do acento do tema), inclusive no
+  arco/trilha/glow do badge TMDB (transição de 1,1 s).
 - Modo `lite` remover animações/glow (por definição).
 
 ## 10. Como reportar (obrigatório para o Inspetor Visual)
