@@ -25,9 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import dev.veil.installer.remote.VoiceRecorder
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +39,9 @@ import org.json.JSONObject
 internal fun VeilPhoneVoiceButton() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val microphone = remember { VoiceRecorder() }
+    var meterOnly by remember { mutableStateOf(false) }
+    var micTimeout by remember { mutableStateOf<Job?>(null) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var starting by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
@@ -48,6 +53,9 @@ internal fun VeilPhoneVoiceButton() {
         recognizer?.destroy()
         recognizer = null
         session = null
+        micTimeout?.cancel()
+        microphone.stop()
+        meterOnly = false
         listening = false
     }
 
@@ -58,10 +66,6 @@ internal fun VeilPhoneVoiceButton() {
         val token = CompanionActivity.token(context)
         if (base.isNullOrBlank() || token.isNullOrBlank()) {
             Toast.makeText(context, "Pareie o celular com o Veil da TV para usar a voz.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            Toast.makeText(context, "O reconhecimento de voz está indisponível no celular.", Toast.LENGTH_LONG).show()
             return
         }
         starting = true
@@ -82,6 +86,32 @@ internal fun VeilPhoneVoiceButton() {
                 scope.launch { runCatching { sendVoiceSample(base, token, data("result").put("text", text.take(160))) } }
             }
             var lastLevel = 0L
+            fun sendLevel(value: Float) {
+                val now = SystemClock.elapsedRealtime()
+                if (session != id || now - lastLevel < 105 || levelJob?.isActive == true) return
+                lastLevel = now
+                levelJob = scope.launch {
+                    runCatching { sendVoiceSample(base, token, data("level").put("level", value.toDouble())) }
+                }
+            }
+            fun startMeter() {
+                if (session != id || meterOnly) return
+                recognizer?.destroy()
+                recognizer = null
+                meterOnly = true
+                listening = true
+                Toast.makeText(context, "O reconhecimento de fala está indisponível. A onda ainda reage à voz.", Toast.LENGTH_LONG).show()
+                microphone.start(
+                    onChunk = {},
+                    onFinished = { scope.launch { finish("") } },
+                    onLevel = { value -> scope.launch { sendLevel(value) } },
+                )
+                micTimeout = scope.launch { delay(10_000); microphone.stop() }
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                startMeter()
+                return@launch
+            }
             runCatching {
                 val recognition = SpeechRecognizer.createSpeechRecognizer(context)
                 recognizer = recognition
@@ -91,18 +121,15 @@ internal fun VeilPhoneVoiceButton() {
                     override fun onBeginningOfSpeech() = Unit
                     override fun onEndOfSpeech() { listening = false }
                     override fun onRmsChanged(rmsdB: Float) {
-                        val now = SystemClock.elapsedRealtime()
-                        if (session != id || !rmsdB.isFinite() || now - lastLevel < 105 || levelJob?.isActive == true) return
-                        lastLevel = now
-                        val value = ((rmsdB + 1f) / 11f).coerceIn(0f, 1f)
-                        levelJob = scope.launch {
-                            runCatching { sendVoiceSample(base, token, data("level").put("level", value.toDouble())) }
-                        }
+                        if (rmsdB.isFinite()) sendLevel(((rmsdB + 1f) / 11f).coerceIn(0f, 1f))
                     }
                     override fun onResults(results: Bundle?) {
                         finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
                     }
-                    override fun onError(error: Int) { finish("") }
+                    override fun onError(error: Int) {
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finish("")
+                        else startMeter()
+                    }
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -112,7 +139,7 @@ internal fun VeilPhoneVoiceButton() {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 })
-            }.onFailure { finish("") }
+            }.onFailure { startMeter() }
         }
     }
 
@@ -125,7 +152,7 @@ internal fun VeilPhoneVoiceButton() {
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             if (session != null) {
-                recognizer?.stopListening()
+                if (meterOnly) microphone.stop() else recognizer?.stopListening()
                 listening = false
             } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 start()
