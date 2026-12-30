@@ -211,7 +211,7 @@ fun TopBar(
             VeilMenuAnchor(state, compact = compact)
             if (onSearch != null) {
                 Spacer(Modifier.width(10.dp))
-                HomeHeaderControl(VeilIcons.Search, "Buscar", onSearch)
+                HomeHeaderControl(VeilIcons.Search, "Buscar; mantenha pressionado para usar a voz", onSearch, onLongClick = state::openVoiceSearch)
             }
             if (!compact) {
                 Spacer(Modifier.width(10.dp))
@@ -320,9 +320,11 @@ fun TopBar(
 }
 
 @Composable
-private fun HomeHeaderControl(icon: ImageVector, label: String, action: () -> Unit, glass: Boolean = true) {
+private fun HomeHeaderControl(
+    icon: ImageVector, label: String, action: () -> Unit, glass: Boolean = true, onLongClick: (() -> Unit)? = null,
+) {
     Surface(
-        onClick = action,
+        onClick = action, onLongClick = onLongClick,
         modifier = Modifier.size(34.dp).then(if (glass) Modifier.border(1.dp, Veil.Line, CircleShape) else Modifier),
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors = ClickableSurfaceDefaults.colors(

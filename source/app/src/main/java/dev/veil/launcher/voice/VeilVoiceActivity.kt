@@ -79,6 +79,7 @@ class VeilVoiceActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         setContent { VoiceOverlay(caption, spoken, listening, level) }
+        closeJob = lifecycleScope.launch { delay(12_000); finish() }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }

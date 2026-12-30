@@ -827,6 +827,11 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Called for every key the activity receives. Returns true if the key should be swallowed. */
     fun onKey(keyCode: Int, down: Boolean, repeat: Boolean = false): Boolean {
         lastInput = System.currentTimeMillis()
+        if (screen == Screen.HOME && (keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ||
+                    keyCode == android.view.KeyEvent.KEYCODE_ASSIST)) {
+            if (down && !repeat) openVoiceSearch()
+            return true
+        }
         if (intro == Intro.ARMED) intro = Intro.NONE         // never leave a blank screen up
         if (down && intro == Intro.PLAYING) {               // any button skips the intro
             intro = Intro.NONE
@@ -1226,6 +1231,10 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     fun launch(app: AppEntry) = start(Intent(app.launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     fun openSettings() = start(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun openVoiceSearch() {
+        start(Intent(context, dev.veil.launcher.voice.VeilVoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     fun openNetworkSettings() {
         if (!start(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) openSettings()
