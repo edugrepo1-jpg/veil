@@ -61,7 +61,27 @@ object UpdateCheck {
         return if (text.length <= 600) text else text.take(600).substringBeforeLast(' ') + "…"
     }
 
-    fun latest(): Update? = if (BuildConfig.OFFICIAL) latestRelease() else latestCommit()
+    fun latest(): Update? = if (BuildConfig.OFFICIAL) latestRelease() ?: latestManifest() else latestCommit()
+
+    private fun latestManifest(): Update? = runCatching {
+        val (status, body) = Http.call("GET", "https://github.com/$REPO/releases/latest/download/veil-update.json")
+        if (status != 200) return null
+        val manifest = JSONObject(body)
+        fromReleaseManifest(
+            manifest.optString("tag"), manifest.optString("sha256"), manifest.optString("notes"),
+            manifest.optLong("publishedAt"),
+        )?.also { android.util.Log.i("VeilUpdate", "loaded the GitHub release manifest") }
+    }.getOrNull()
+
+    internal fun fromReleaseManifest(tag: String, sha256: String, notes: String, publishedAt: Long): Update? {
+        val version = codeOf(tag) ?: return null
+        if (!tag.startsWith("v") || !sha256.matches(Regex("[a-fA-F0-9]{64}"))) return null
+        val name = tag.removePrefix("v")
+        return Update(
+            tag, publishedAt, "Veil $name", version,
+            "https://github.com/$REPO/releases/download/$tag/veil-$name.apk", sha256, notesOf(notes),
+        )
+    }
 
     /** "v3.1.0" → 30100, the same rule as the build (major·10000 + minor·100 + patch). */
     fun codeOf(tag: String): Int? {

@@ -43,6 +43,24 @@ object Net {
     /** The highest-versioned published release, betas included (drafts are never listed). Not the installer's own releases. */
     fun latestVeil(repository: String = REPO): Release {
         require(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(repository))
+        return runCatching { latestVeilFromApi(repository) }.getOrElse { latestVeilFromManifest(repository) }
+    }
+
+    private fun latestVeilFromManifest(repository: String): Release {
+        val manifest = JSONObject(getText("https://github.com/$repository/releases/latest/download/veil-update.json"))
+        val tag = manifest.optString("tag")
+        val sha = manifest.optString("sha256")
+        if (!tag.startsWith("v") || code(tag) == null || !sha.matches(Regex("[a-fA-F0-9]{64}"))) {
+            throw java.io.IOException("O GitHub publicou informações de atualização inválidas.")
+        }
+        val apk = "veil-${tag.removePrefix("v")}.apk"
+        return Release(
+            tag, "https://github.com/$repository/releases/download/$tag/$apk", apk, sha,
+            manifest.optLong("size"), manifest.optString("notes").trim().take(600),
+        )
+    }
+
+    private fun latestVeilFromApi(repository: String): Release {
         val list = JSONArray(getText("https://api.github.com/repos/$repository/releases?per_page=20"))
         val rel = (0 until list.length()).map { list.getJSONObject(it) }
             .filter { !it.optBoolean("draft") && code(it.optString("tag_name")) != null }

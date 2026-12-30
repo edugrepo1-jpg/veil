@@ -36,6 +36,18 @@ class UpdateNotesTest {
         assertNull(UpdateCheck.codeOf("v3.4.2-preview"))
     }
 
+    @Test fun validatesReleaseManifestAndBuildsTheDownloadUrl() {
+        val checksum = "ab".repeat(32)
+        val update = UpdateCheck.fromReleaseManifest("v3.4.9", checksum, "- Correção", 1234L)
+        requireNotNull(update)
+        assertEquals(30409, update.code)
+        assertEquals(checksum, update.sha256)
+        assertEquals("https://github.com/${UpdateCheck.REPO}/releases/download/v3.4.9/veil-3.4.9.apk", update.apk)
+        assertEquals("• Correção", update.notes)
+        assertNull(UpdateCheck.fromReleaseManifest("v3.4.9", "bad", "", 0L))
+        assertNull(UpdateCheck.fromReleaseManifest("../v3.4.9", checksum, "", 0L))
+    }
+
     @Test fun emptyAndLong() {
         assertEquals("", UpdateCheck.notesOf(null))
         val long = UpdateCheck.notesOf("word ".repeat(300))

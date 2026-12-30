@@ -154,7 +154,13 @@ jobs:
             printf 'Install or update: https://github.com/%s/releases/tag/v%s\n\n' "$GH_REPO" "$VERSION"
             printf 'SHA-256 of %s: \x60%s\x60\n' "$asset" "$(cut -d ' ' -f 1 "dist/$asset.sha256")"
           } > release-notes.md
-          flags=()
-          if [[ "$DRAFT" == true ]]; then flags+=(--draft); fi
-          gh release create "v$VERSION" "dist/$asset" "dist/$asset.sha256" \
+          jq -n --arg tag "v$VERSION" \
+            --arg sha256 "$(cut -d ' ' -f 1 "dist/$asset.sha256")" \
+            --arg notes "${NOTES:-- Atualização do Veil para Mi Box.}" \
+            --argjson size "$(stat -c %s "dist/$asset")" \
+            --argjson publishedAt "$(date +%s)000" \
+            '{tag:$tag,sha256:$sha256,notes:$notes,size:$size,publishedAt:$publishedAt}' > dist/veil-update.json
+          flags=(--latest=true)
+          if [[ "$DRAFT" == true ]]; then flags=(--draft); fi
+          gh release create "v$VERSION" "dist/$asset" "dist/$asset.sha256" dist/veil-update.json \
             --title "Veil $VERSION para Mi Box" --notes-file release-notes.md --target "$GITHUB_SHA" "${flags[@]}"
