@@ -1,20 +1,14 @@
 package dev.veil.installer
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.SystemClock
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -64,14 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import dev.veil.installer.remote.Keys
 import dev.veil.installer.remote.PairingClient
 import dev.veil.installer.remote.PairingSecret
 import dev.veil.installer.remote.RemoteCert
 import dev.veil.installer.remote.RemoteClient
 import dev.veil.installer.remote.RemoteStore
-import dev.veil.installer.remote.VoiceRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -104,7 +96,6 @@ private val RRed = Color(0xFFFF7A7A)
 private const val REMOTE_SERVICE = "_androidtvremote2._tcp"
 
 /** Holding the voice button at least this long is push-to-talk (release sends); a faster tap keeps the mic open. */
-private const val HOLD_TO_TALK_MS = 450L
 
 /**
  * Full remote control for Android TV / Google TV (Mi Box, Chromecast with Google TV, most smart TVs
@@ -416,7 +407,6 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
     val conn by client.state.collectAsState()
     val prompt by client.prompt.collectAsState()
     var showKeyboard by remember { mutableStateOf(false) }
-    val ready = conn is RemoteClient.Conn.Ready
     BackHandler(enabled = showKeyboard) { showKeyboard = false }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -536,7 +526,7 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
             Spacer(Modifier.height(10.dp))
         }
 
-        VoiceControls(client, enabled = ready)
+        VeilPhoneVoiceButton()
         Spacer(Modifier.height(14.dp))
 
         SectionTitle("Apps")
@@ -672,183 +662,6 @@ private fun Arrow(degrees: Float) {
     }
 }
 
-@Composable
-private fun VoiceControls(client: RemoteClient, enabled: Boolean) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val recorder = remember { VoiceRecorder() }
-    var wantListen by remember { mutableStateOf(false) }
-    var starting by remember { mutableStateOf(false) }
-    var listening by remember { mutableStateOf(false) }
-    var stopping by remember { mutableStateOf(false) }
-    var talkRequest by remember { mutableIntStateOf(0) }
-    var speechRequest by remember { mutableIntStateOf(0) }
-    var pressed by remember { mutableStateOf(false) }
-    var downOnSession by remember { mutableStateOf(false) }
-
-    DisposableEffect(Unit) { onDispose { recorder.stop() } }
-
-    // Fallback when the TV doesn't open its own voice session: the phone's speech recognition, typed into the TV.
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!text.isNullOrBlank()) {
-            if (client.sendText(text)) {
-                toast(ctx, "Texto enviado para a TV: $text")
-            } else {
-                toast(ctx, "A TV está desconectada. Tente novamente quando reconectar.")
-            }
-        }
-    }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            // Granted in context: the finger already left the button while the dialog was up, so listen hands-free.
-            wantListen = true
-            talkRequest++
-        } else {
-            toast(ctx, "Permita o microfone para falar na TV")
-        }
-    }
-
-    LaunchedEffect(speechRequest) {
-        if (speechRequest == 0) return@LaunchedEffect
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale o comando para a TV")
-        runCatching { speechLauncher.launch(intent) }.onFailure {
-            toast(ctx, "Reconhecimento de voz do celular indisponível")
-        }
-    }
-
-    LaunchedEffect(talkRequest) {
-        if (talkRequest == 0) return@LaunchedEffect
-        starting = true
-        val res = try {
-            Result.success(client.beginVoice())
-        } catch (e: CancellationException) {
-            starting = false
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-        starting = false
-        if (!wantListen) {
-            // Cancelled while the TV was opening its voice session.
-            res.getOrNull()?.let { client.endVoice(it) }
-            return@LaunchedEffect
-        }
-        val sid = res.getOrNull()
-        if (sid == null) {
-            wantListen = false
-            toast(ctx, "O assistente da TV não abriu; usando a voz do celular")
-            speechRequest++
-            return@LaunchedEffect
-        }
-        if (listening) {
-            client.endVoice(sid)
-            return@LaunchedEffect
-        }
-        listening = true
-        recorder.start(
-            onChunk = { chunk -> client.sendVoiceChunk(sid, chunk) },
-            onFinished = {
-                client.endVoice(sid)
-                scope.launch {
-                    listening = false
-                    stopping = false
-                    wantListen = false
-                }
-            },
-        )
-    }
-
-    val stopSession: () -> Unit = {
-        if (!stopping) {
-            if (listening) {
-                // Keep wantListen until onFinished, so a quick second press can't overlap two sessions.
-                listening = false
-                stopping = true
-                recorder.stop() // flushes the last audio chunk, then onFinished closes the TV's voice session
-            } else if (wantListen) {
-                // Still starting: the effect above ends the session as soon as the TV answers.
-                wantListen = false
-            }
-        }
-    }
-
-    val onMicDown: () -> Unit = {
-        downOnSession = wantListen || starting
-        pressed = true
-        if (!enabled) {
-            toast(ctx, "Ainda conectando à TV…")
-        } else if (!stopping && !wantListen && !starting) {
-            val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
-                wantListen = true
-                talkRequest++
-            } else {
-                // RECORD_AUDIO asked right here, the first time the person reaches for voice.
-                micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-    }
-
-    val onMicUp: (Long) -> Unit = { heldMs ->
-        pressed = false
-        if (!stopping) {
-            if (downOnSession) {
-                // A press while a session is already open always ends it.
-                stopSession()
-            } else if ((starting || listening || wantListen) && heldMs >= HOLD_TO_TALK_MS) {
-                // Push-to-talk: released after holding, so send what was said.
-                stopSession()
-            }
-            // A quick tap starts the session and keeps the microphone open until the next tap.
-        }
-    }
-
-    val latestDown by rememberUpdatedState(onMicDown)
-    val latestUp by rememberUpdatedState(onMicUp)
-
-    val label = when {
-        stopping -> "Enviando áudio…"
-        starting -> "Abrindo o assistente…"
-        listening && pressed -> "Solte para enviar"
-        listening -> "Ouvindo… toque para enviar"
-        else -> "Segure para falar"
-    }
-    val bg = when {
-        listening -> RLime
-        starting || stopping -> RTeal
-        else -> RLine
-    }
-
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(RCard).border(1.dp, RLine, RoundedCornerShape(18.dp)).padding(14.dp)) {
-        Text("Voz e assistente", color = RText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Segure o botão, fale e solte para enviar. Um toque rápido deixa o microfone aberto até você tocar de novo. O áudio vai para o Google Assistente da TV.",
-            color = RMuted, fontSize = 12.sp, lineHeight = 17.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(bg)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        val at = SystemClock.uptimeMillis()
-                        latestDown()
-                        val up = waitForUpOrCancellation()
-                        if (up != null) up.consume()
-                        latestUp(SystemClock.uptimeMillis() - at)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, color = if (listening) RBg else RText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
 
 @Composable
 private fun KeyboardPanel(client: RemoteClient, prompt: RemoteClient.TextPrompt?) {

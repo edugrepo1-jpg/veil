@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import dev.veil.launcher.BuildConfig
 import dev.veil.launcher.UniTVSync
+import dev.veil.launcher.voice.PhoneVoiceSession
 import dev.veil.launcher.ui.buildLiveCatalog
 import dev.veil.launcher.data.LocalStore
 import dev.veil.launcher.data.MyPhotos
@@ -379,6 +380,10 @@ object CompanionServer {
                     MyPhotos.ids(app).size >= MyPhotos.MAX -> JSONObject().put("error", "The TV holds up to ${MyPhotos.MAX} photos. Remove some first")
                     else -> MyPhotos.add(app, r.raw)?.let { JSONObject().put("id", it) }
                         ?: JSONObject().put("error", "The TV couldn't read that picture")
+                }
+                "/api/voice" -> {
+                    if (r.method != "POST") return MiniHttp.text(out, "405 Method Not Allowed", "Use POST")
+                    runBlocking(kotlinx.coroutines.Dispatchers.Main) { PhoneVoiceSession.request(app, phone.id, body(r)) }
                 }
                 "/api/live" -> live(r)
                 "/api/cw", "/api/search", "/api/open", "/api/share" -> {

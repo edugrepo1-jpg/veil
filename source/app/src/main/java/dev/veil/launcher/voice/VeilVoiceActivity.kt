@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -70,6 +71,7 @@ class VeilVoiceActivity : ComponentActivity() {
     private var spoken by mutableStateOf("")
     private var closeJob: Job? = null
     private var sawLevel = false
+    private var handledPhoneResult = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening() else message("Permita o acesso ao microfone para usar a voz.")
     }
@@ -78,17 +80,49 @@ class VeilVoiceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
-        setContent { VoiceOverlay(caption, spoken, listening, level) }
-        closeJob = lifecycleScope.launch { delay(12_000); finish() }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-        else permission.launch(Manifest.permission.RECORD_AUDIO)
+        val phoneSession = intent.getStringExtra(PhoneVoiceSession.EXTRA_SESSION)
+        if (phoneSession != null) {
+            showPhoneSession(phoneSession)
+        } else {
+            setContent { VoiceOverlay(caption, spoken, listening, level) }
+            closeJob = lifecycleScope.launch { delay(12_000); finish() }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     override fun onStop() {
+        intent.getStringExtra(PhoneVoiceSession.EXTRA_SESSION)?.let(PhoneVoiceSession::close)
         closeJob?.cancel()
         recognizer?.destroy()
         recognizer = null
         super.onStop()
+    }
+
+    private fun showPhoneSession(id: String) {
+        setContent {
+            val current by PhoneVoiceSession.state.collectAsState()
+            val sample = current?.takeIf { it.id == id }
+            VoiceOverlay(sample?.caption ?: "Voz do Veil", sample?.text.orEmpty(), sample?.listening == true, sample?.level ?: 0f)
+        }
+        lifecycleScope.launch {
+            PhoneVoiceSession.state.collect { current ->
+                if (current == null || current.id != id) {
+                    finish()
+                } else if (current.done && !handledPhoneResult) {
+                    handledPhoneResult = true
+                    val text = current.text
+                    val opened = text.isNotBlank() && executeVoiceCommand(text)
+                    message(when {
+                        opened -> "Abrindo…"
+                        text.isBlank() -> current.caption
+                        else -> "Não encontrei esse app, canal ou título."
+                    }, if (opened) 550 else 1800)
+                    PhoneVoiceSession.caption(id, caption)
+                }
+            }
+        }
+        closeJob = lifecycleScope.launch { delay(16_000); finish() }
     }
 
     private fun startListening() {

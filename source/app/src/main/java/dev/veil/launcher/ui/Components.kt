@@ -211,7 +211,7 @@ fun TopBar(
             VeilMenuAnchor(state, compact = compact)
             if (onSearch != null) {
                 Spacer(Modifier.width(10.dp))
-                HomeHeaderControl(VeilIcons.Search, "Buscar; mantenha pressionado para usar a voz", onSearch, onLongClick = state::openVoiceSearch)
+                HomeHeaderControl(VeilIcons.Search, "Buscar", onSearch)
             }
             if (!compact) {
                 Spacer(Modifier.width(10.dp))
@@ -229,10 +229,10 @@ fun TopBar(
             state.weather?.let { w ->
                 if (home) Text(" · ", fontSize = 16.sp, color = Veil.Text.copy(alpha = 0.8f))
                 else Spacer(Modifier.width(12.dp))
-                Icon(weatherIcon(w), contentDescription = null, modifier = Modifier.size(13.dp), tint = Veil.Text.copy(alpha = 0.9f))
+                Icon(weatherIcon(w), contentDescription = null, modifier = Modifier.size(if (home) 11.dp else 13.dp), tint = Veil.Text.copy(alpha = 0.9f))
                 Spacer(Modifier.width(4.dp))
                 val temperature = if (home && w.degrees.endsWith("°")) "${w.degrees}C" else w.degrees
-                Text(temperature, fontSize = if (home) 17.sp else 14.sp, color = Veil.Text.copy(alpha = 0.94f))
+                Text(temperature, fontSize = if (home) 10.sp else 14.sp, color = Veil.Text.copy(alpha = 0.94f))
             }
         }
         Row(
@@ -321,10 +321,10 @@ fun TopBar(
 
 @Composable
 private fun HomeHeaderControl(
-    icon: ImageVector, label: String, action: () -> Unit, glass: Boolean = true, onLongClick: (() -> Unit)? = null,
+    icon: ImageVector, label: String, action: () -> Unit, glass: Boolean = true,
 ) {
     Surface(
-        onClick = action, onLongClick = onLongClick,
+        onClick = action,
         modifier = Modifier.size(34.dp).then(if (glass) Modifier.border(1.dp, Veil.Line, CircleShape) else Modifier),
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors = ClickableSurfaceDefaults.colors(
