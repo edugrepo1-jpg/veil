@@ -1,5 +1,6 @@
 package dev.veil.launcher.voice
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.AlertDialog
 import android.net.Uri
@@ -255,6 +256,7 @@ class VeilVoiceActivity : ComponentActivity() {
         searchUrl = url
     }
 
+    @SuppressLint("SetJavaScriptEnabled") // Google Search requires it; this WebView grants no native bridges or local-file access.
     @Composable
     private fun SearchResults(url: Uri) {
         Column(Modifier.fillMaxSize().background(Color(0xFF171722))) {
@@ -271,6 +273,8 @@ class VeilVoiceActivity : ComponentActivity() {
                     WebView(context).apply {
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 request.url.scheme != "https" || request.url.host.isNullOrBlank()
