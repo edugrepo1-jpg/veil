@@ -184,6 +184,9 @@
     padding: 8px 12px; background: var(--bg); color: var(--text); font: inherit; }
   #live-list .small-mark { display: grid; place-items: center; font-size: 10px; font-weight: 700; }
   #live-list .item { text-align: left; }
+  .live-status-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+  .live-status-row .hint { margin: 0; }
+  .live-status-row button[hidden] { display: none; }
   #live-list .item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .btn.small { padding: 9px 14px; font-size: 14px; }
   label.btn input { display: none; }
@@ -308,7 +311,10 @@
       <input type="search" id="live-query" aria-label="Buscar canal" placeholder="Buscar canal" autocomplete="off">
       <select id="live-category" aria-label="Categoria"><option value="">Todas as categorias</option></select>
     </div>
-    <p class="hint" id="live-status" role="status"></p>
+    <div class="live-status-row">
+      <p class="hint" id="live-status" role="status"></p>
+      <button class="btn ghost" id="live-reset" hidden>Ver todos</button>
+    </div>
     <div class="list" id="live-list"></div>
    </div>
    <div class="tab" id="t-type">
@@ -510,7 +516,6 @@
     if (appKeeps) { try { VeilApp.setToken(t || ''); } catch (_) {} }
     try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch (_) {}
   };
-
   async function api(path, body) {
     const h = { 'Content-Type': 'application/json' };
     const t = token(); if (t) h.Authorization = 'Bearer ' + t;
@@ -588,8 +593,12 @@
     const q = channelSearch($('live-query').value);
     const group = $('live-category').value;
     const visible = liveChannels.filter(ch => (!group || ch.category === group) && channelSearch(ch.name).includes(q));
-    $('live-status').textContent = visible.length ? visible.length + (visible.length === 1 ? ' canal' : ' canais')
-      : (liveChannels.length ? 'Nenhum canal encontrado.' : 'Abra a lista de canais no UniTV para atualizar o catálogo.');
+    const filtered = Boolean(q || group);
+    $('live-reset').hidden = !filtered;
+    $('live-status').textContent = filtered && liveChannels.length
+      ? visible.length + ' de ' + liveChannels.length + ' canais'
+      : (liveChannels.length ? liveChannels.length + (liveChannels.length === 1 ? ' canal' : ' canais')
+        : 'Abra a lista de canais no UniTV para atualizar o catálogo.');
     $('live-list').innerHTML = visible.map(ch => {
       const initials = ch.name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
       const meta = [ch.category, ch.quality].filter(Boolean).join(' · ');
@@ -618,8 +627,15 @@
     } finally { liveLoading = false; }
   }
 
+  function clearLiveFilters() {
+    $('live-query').value = '';
+    $('live-category').value = '';
+    showLive();
+  }
+
   $('live-query').oninput = showLive;
   $('live-category').onchange = showLive;
+  $('live-reset').onclick = clearLiveFilters;
   $('live-list').onclick = async event => {
     const button = event.target.closest('button[data-channel]');
     if (!button || liveSending) return;
@@ -627,7 +643,13 @@
     button.disabled = true;
     try {
       const result = await api('/api/live', {id: button.dataset.channel});
-      toast(result.ok ? 'Abrindo ' + result.name + ' na TV…' : (result.error || 'Não foi possível abrir o canal.'));
+      if (result.ok) {
+        clearLiveFilters();
+        window.scrollTo(0, 0);
+        toast('Abrindo ' + result.name + ' na TV…');
+      } else {
+        toast(result.error || 'Não foi possível abrir o canal.');
+      }
     } catch (e) {
       if (e.unpaired) return lost();
       toast('Não foi possível falar com a TV.');
