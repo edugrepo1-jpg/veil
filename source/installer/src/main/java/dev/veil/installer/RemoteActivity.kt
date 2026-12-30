@@ -544,8 +544,6 @@ private fun ConnectionNotice(description: String, action: String, tint: Color, o
 private fun MainRemote(client: RemoteClient, ready: RemoteClient.Conn.Ready?, onKeyboard: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconKey("Energia", RemoteGlyph.POWER, Modifier.weight(1f), RRed) { client.press(Keys.POWER) }
-        KeyButton("Guia", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.GUIDE) }
-        KeyButton("Entrada", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.TV_INPUT) }
         IconKey("Início", RemoteGlyph.HOME, Modifier.weight(1f)) { client.press(Keys.HOME) }
     }
 
@@ -705,8 +703,6 @@ private fun NumberKeys(client: RemoteClient) {
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         KeyButton("Buscar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.SEARCH) }
-        KeyButton("Entrada", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.TV_INPUT) }
-        KeyButton("Guia", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.GUIDE) }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         KeyButton("Anterior", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.MEDIA_PREVIOUS) }

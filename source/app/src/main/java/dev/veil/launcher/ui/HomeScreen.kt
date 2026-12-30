@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,16 +88,30 @@ import kotlinx.coroutines.withContext
 
 private val EDGE = 48.dp
 
-private fun LauncherState.homeHero(): WatchItem? =
-    focused?.takeUnless { it.category == "Canal" } ?: items.firstOrNull { it.category != "Canal" }
+internal fun homeWatchItems(items: List<WatchItem>): List<WatchItem> {
+    val counts = mutableMapOf<String, Int>()
+    return items.filter { item ->
+        if (item.category == "Canal") false
+        else if (item.source.isBlank()) true
+        else {
+            val seen = counts.getOrDefault(item.source, 0)
+            if (seen < 2) counts[item.source] = seen + 1
+            seen < 2
+        }
+    }
+}
+
+private fun LauncherState.homeHero(visible: List<WatchItem>): WatchItem? =
+    visible.firstOrNull { it.key == focused?.key } ?: visible.firstOrNull()
 
 @Composable
 fun HomeScreen(state: LauncherState) {
     val stillArt = Config.stillHomeArt
     var searchOpen by remember { mutableStateOf(false) }
-    var hero by remember(state) { mutableStateOf(state.homeHero()) }
+    val watchItems by remember(state) { derivedStateOf { homeWatchItems(state.items) } }
+    var hero by remember(state) { mutableStateOf(state.homeHero(watchItems)) }
     LaunchedEffect(state, stillArt) {
-        snapshotFlow { state.homeHero() }.collectLatest { item ->
+        snapshotFlow { state.homeHero(watchItems) }.collectLatest { item ->
             if (stillArt && hero != null && hero?.key != item?.key) delay(320)
             hero = item
         }
@@ -134,8 +149,8 @@ fun HomeScreen(state: LauncherState) {
     if (stillArt) {
         LaunchedEffect(hero?.logo) { hero?.logo?.let { runCatching { LogoCheck.check(context, it) } } }
     } else {
-        LaunchedEffect(state.items) {
-            state.items.mapNotNull { it.logo }.forEach { runCatching { LogoCheck.check(context, it) } }
+        LaunchedEffect(watchItems) {
+            watchItems.mapNotNull { it.logo }.forEach { runCatching { LogoCheck.check(context, it) } }
         }
     }
 
@@ -178,9 +193,9 @@ fun HomeScreen(state: LauncherState) {
             Column(Modifier.recede(frost)) {
                 Hero(if (state.watchNowFocused) WATCH_NOW_HERO else hero, state, Modifier.padding(horizontal = EDGE), stillArt)
                 Spacer(Modifier.height(12.dp))
-                ContinueHeading(state)
+                ContinueHeading(state, watchItems)
                 Spacer(Modifier.height(3.dp))
-                ContinueRow(state, firstWatchFocus, focusKey)
+                ContinueRow(state, watchItems, firstWatchFocus, focusKey)
                 Spacer(Modifier.height(16.dp))
                 AppsRow(state, firstFocus, focusKey)
             }
@@ -190,8 +205,7 @@ fun HomeScreen(state: LauncherState) {
 }
 
 @Composable
-private fun ContinueHeading(state: LauncherState) {
-    val items = remember(state.items) { state.items.filterNot { it.category == "Canal" } }
+private fun ContinueHeading(state: LauncherState, items: List<WatchItem>) {
     val total = remember(items) { items.sumOf { it.minutesLeft ?: 0 } }
     Row(
         Modifier.padding(horizontal = EDGE),
@@ -199,7 +213,7 @@ private fun ContinueHeading(state: LauncherState) {
     ) {
         Text("Continuar assistindo", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         if (items.isNotEmpty() && !state.watchNowFocused) {
-            val position = (state.focusedIndex + 1).coerceIn(1, items.size)
+            val position = (items.indexOfFirst { it.key == state.focused?.key } + 1).coerceAtLeast(1)
             val note = if (total > 0) "$position de ${items.size} · Cerca de ${durationText(total)} para colocar em dia"
                 else "$position de ${items.size}"
             Text(note, fontSize = 10.sp, color = Veil.Text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -396,9 +410,10 @@ internal fun uniTvHeroLine(line: String?): String? =
 private val WATCH_NOW_HERO = WatchItem(isMovie = true, title = "Onde assistir", traktId = null, imdb = null, tmdb = null)
 
 @Composable
-private fun ContinueRow(state: LauncherState, firstFocus: FocusRequester, focusKey: (String) -> FocusRequester) {
+private fun ContinueRow(
+    state: LauncherState, episodes: List<WatchItem>, firstFocus: FocusRequester, focusKey: (String) -> FocusRequester,
+) {
     val local = state.service == Service.LOCAL
-    val episodes = remember(state.items) { state.items.filterNot { it.category == "Canal" } }
     val watchNowCard = WatchNow.enabled
     val leadingMessage = !state.connected || episodes.isEmpty()
     val start = remember {
