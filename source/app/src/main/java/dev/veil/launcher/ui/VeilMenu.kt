@@ -408,8 +408,8 @@ private fun VeilPanel(state: LauncherState, firstItem: FocusRequester) {
             MenuButton(
                 icon = VeilIcons.Pin2,
                 title = if (state.showMostUsedApps) "Apps na Home: mais usados" else "Apps na Home: fixados",
-                subtitle = if (state.showMostUsedApps) "4 apps mais usados em 7 dias, depois fixados"
-                    else "Exibe até 4 apps de streaming fixados",
+                subtitle = if (state.showMostUsedApps) "Até 5 apps mais usados em 7 dias, depois fixados"
+                    else "Exibe até 5 apps de streaming fixados",
                 onClick = state::toggleHomeApps,
             )
             if (state.showMostUsedApps && !state.hasAppUsageAccess) {

@@ -130,7 +130,7 @@ private fun App(ui: Ui, inst: Installer, shareLog: () -> Unit, open: (String) ->
             }
         }
         Spacer(Modifier.height(28.dp))
-        Secondary("Share log", shareLog)
+        Secondary("Compartilhar diagnóstico", shareLog)
         Text("Veil phone app ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
@@ -141,7 +141,7 @@ private fun Logo() {
         Text(buildAnnotatedString {
             append("veil"); withStyle(SpanStyle(color = Lime)) { append(".") }
         }, color = Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-        Text("A calmer, private home screen for Android TV", color = Muted, fontSize = 14.sp)
+        Text("Uma tela inicial mais tranquila e privada para Android TV", color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(14.dp))
         Box(Modifier.width(160.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(Lime, Teal))))
     }
@@ -239,20 +239,20 @@ private fun Note(ui: Ui) { ui.note?.let { Info(it, Amber) } }
 @Composable
 private fun Start(inst: Installer) {
     var pick by remember { mutableIntStateOf(0) }
-    Section("What would you like to do?")
-    Choice(listOf("Install or update Veil", "Remove Veil and restore the TV"), pick) { pick = it }
-    Primary("Continue") { inst.start(if (pick == 0) Mode.INSTALL else Mode.REMOVE) }
+    Section("O que você quer fazer?")
+    Choice(listOf("Instalar ou atualizar o Veil", "Remover o Veil e restaurar a TV"), pick) { pick = it }
+    Primary("Continuar") { inst.start(if (pick == 0) Mode.INSTALL else Mode.REMOVE) }
     Spacer(Modifier.height(6.dp))
-    Info("Your phone and the TV need to be on the same Wi-Fi. Nothing is installed on this phone; everything goes to the TV.")
+    Info("Conecte o celular e a TV à mesma rede Wi-Fi. Esta etapa instala o Veil na TV.")
     Spacer(Modifier.height(18.dp))
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Section("Use this phone as a remote")
-    Secondary("TV remote") { ctx.startActivity(Intent(ctx, RemoteActivity::class.java)) }
-    Info("Control your Android TV (Mi Box, Google TV…) over Wi-Fi: D-pad, OK, volume, power, apps, keyboard and voice.")
+    Section("Use o celular como controle remoto")
+    Secondary("Controle remoto") { ctx.startActivity(Intent(ctx, RemoteActivity::class.java)) }
+    Info("Controle a Mi Box, o Google TV e outros aparelhos Android TV pelo Wi-Fi. Use as setas, o volume, os atalhos de apps, o teclado e a voz.")
     Spacer(Modifier.height(18.dp))
-    Section("Already have Veil?")
-    Secondary("Phone companion") { ctx.startActivity(Intent(ctx, CompanionActivity::class.java)) }
-    Info("Control what's playing, Continue Watching, search, typing and your photos. Links shared from IMDb, TMDB, Trakt or Letterboxd (Share → Share to TV) open on the TV.")
+    Section("Já usa o Veil na TV?")
+    Secondary("Controle pelo celular") { ctx.startActivity(Intent(ctx, CompanionActivity::class.java)) }
+    Info("Gerencie o que está tocando, o histórico, a busca e as suas fotos. Envie links do IMDb, TMDB, Trakt ou Letterboxd pelo menu de compartilhamento.")
 }
 
 @Composable

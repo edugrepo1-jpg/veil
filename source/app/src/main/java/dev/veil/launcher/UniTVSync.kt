@@ -81,6 +81,7 @@ object UniTVSync {
     private var historyReverse = false
     private var historyPages = 0
     private var channelPicked: String? = null
+    private var retriedChannelLaunch = false
     private var nextChannelScan = 0L
     private var scanFromTop = false
     private var lastPrint = ""
@@ -261,6 +262,7 @@ object UniTVSync {
         if (wanted.isEmpty()) return false
         val cached = liveChannels.firstOrNull { it == wanted } ?: matchChannelName(wanted, liveChannels)
         channelTarget = ChannelTarget(wanted, cached, returnToLive)
+        retriedChannelLaunch = false
         return launchUnitv(service)
     }
 
@@ -281,7 +283,10 @@ object UniTVSync {
             fail("O UniTV não está instalado nesta TV.")
         } else {
             runCatching { service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onSuccess { handler.postDelayed(stepper, STEP_MS) }
+                .onSuccess {
+                    handler.removeCallbacks(stepper)
+                    handler.postDelayed(stepper, STEP_MS)
+                }
                 .onFailure { fail("Não foi possível abrir o UniTV.") }
         }
         return true
@@ -307,6 +312,14 @@ object UniTVSync {
             s.windows.asSequence().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
                 .mapNotNull { it.root }.firstOrNull { it.packageName?.toString() == PKG }
         } else null
+        // A cold UniTV start can close its own task before the channel list becomes available.
+        if (channelTarget != null && !retriedChannelLaunch && root == null && now - stepAt > 9_000L &&
+            (step == Step.LAUNCHING || step == Step.FIND_CHANNEL)) {
+            retriedChannelLaunch = true
+            Log.i(TAG, "retrying UniTV launch for requested channel")
+            launchUnitv(s)
+            return
+        }
         when (step) {
             Step.IDLE -> Unit
             Step.LAUNCHING -> {
@@ -434,7 +447,7 @@ object UniTVSync {
         val list = findBy(root, ID_CHANNEL_LIST)?.takeIf { it.isVisibleToUser }
         if (list == null) {
             val fullscreen = findBy(root, ID_FULLSCREEN_CHANNEL)
-            if (fullscreen?.isVisibleToUser == true && !leftFullscreen) {
+            if (!leftFullscreen && (fullscreen?.isVisibleToUser == true || unitvWindowClass == VOD_DETAILS)) {
                 leftFullscreen = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             } else {
                 findBy(root, ID_TABS)?.let { tabs ->
@@ -449,6 +462,7 @@ object UniTVSync {
         val labels = channelLabels(visible)
         val matched = chooseChannelLabel(target.name, target.cachedBest, labels)
         if (matched != null && currentKey == keyOf(matched)) {
+            Log.i(TAG, "requested live channel is already playing")
             stopRequestedOpen()
             return
         }
@@ -516,6 +530,7 @@ object UniTVSync {
         else "Não foi possível sintonizar o canal no UniTV.") {
         val service = svc
         val resumeScreen = titleTarget != null || channelTarget?.returnToLive == true
+        Log.i(TAG, "requested opening stopped at $step")
         stopRequestedOpen()
         val veil = LauncherState.active
         when (shortcutFailureToast(veil != null, service != null)) {

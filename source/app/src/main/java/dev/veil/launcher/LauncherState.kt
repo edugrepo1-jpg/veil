@@ -251,15 +251,15 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         homeTick++
     }
 
-    /** Home app row: only streaming apps, at most 4: most used (7 days), then pinned, then the rest installed. */
+    /** Home app row: only streaming apps, at most 5: most used (7 days), then pinned, then the rest installed. */
     val homeApps: List<AppEntry>
         get() {
             val streaming = apps.filter { it.category == AppCategory.STREAMING }
             val pinnedStreaming = pins.mapNotNull { p -> streaming.firstOrNull { it.pkg == p } }
-            if (!showMostUsedApps) return pinnedStreaming.take(4)
+            if (!showMostUsedApps) return pinnedStreaming.take(5)
             val ranked = if (hasAppUsageAccess) mostUsedApps.mapNotNull { pkg -> streaming.firstOrNull { it.pkg == pkg } }
                 else emptyList()
-            return (ranked + pinnedStreaming + streaming).distinctBy { it.pkg }.take(4)
+            return (ranked + pinnedStreaming + streaming).distinctBy { it.pkg }.take(5)
         }
 
     fun toggleHomeApps() {
