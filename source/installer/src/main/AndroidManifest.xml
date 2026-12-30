@@ -19,7 +19,7 @@
 
     <application
         android:name=".InstallerApp"
-        android:label="Veil"
+        android:label="@string/veil_installer_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"

@@ -27,6 +27,7 @@ android {
         // the published 1.1.2 (10102) on the phone. Official releases still come from -PveilVersion.
         versionCode = releaseCode ?: 10103
         versionName = releaseVersion ?: "1.2.0-remote"
+        resValue("string", "veil_installer_name", "Veil")
         buildConfigField("boolean", "OFFICIAL", officialRelease.toString())
     }
 
@@ -40,6 +41,12 @@ android {
     }
 
     buildTypes {
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-teste"
+            resValue("string", "veil_installer_name", "Veil (teste)")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

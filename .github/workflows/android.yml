@@ -43,6 +43,17 @@ jobs:
             :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
             :installer:assembleDebug :installer:testDebugUnitTest :installer:lintDebug
 
+      - name: Compilar APK de teste que pode coexistir com o app oficial
+        working-directory: source
+        run: bash ./gradlew --no-daemon --console=plain :installer:assemblePreview
+
+      - name: Guardar APK de teste do celular
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veil-Celular-Teste
+          path: source/installer/build/outputs/apk/preview/installer-preview.apk
+          if-no-files-found: error
+
       - name: Guardar os relatórios
         if: always()
         uses: actions/upload-artifact@v4
