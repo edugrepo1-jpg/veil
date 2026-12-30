@@ -1,6 +1,13 @@
 package dev.veil.launcher.voice
 
 import android.Manifest
+import android.app.AlertDialog
+import android.app.SearchManager
+import android.net.Uri
+import android.text.InputType
+import android.view.WindowManager
+import android.widget.EditText
+import android.speech.tts.TextToSpeech
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -28,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +61,15 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import dev.veil.launcher.LauncherState
 import dev.veil.launcher.UniTVSync
+import dev.veil.launcher.ui.Pill
 import dev.veil.launcher.ui.VeilIcons
 import dev.veil.launcher.ui.buildLiveCatalog
 import dev.veil.launcher.ui.keyOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -72,6 +83,11 @@ class VeilVoiceActivity : ComponentActivity() {
     private var closeJob: Job? = null
     private var sawLevel = false
     private var handledPhoneResult = false
+    private var question by mutableStateOf("")
+    private var answer by mutableStateOf("")
+    private var canSearch by mutableStateOf(false)
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening() else message("Permita o acesso ao microfone para usar a voz.")
     }
@@ -84,7 +100,7 @@ class VeilVoiceActivity : ComponentActivity() {
         if (phoneSession != null) {
             showPhoneSession(phoneSession)
         } else {
-            setContent { VoiceOverlay(caption, spoken, listening, level) }
+            setContent { Panel(caption, spoken, listening, level) }
             closeJob = lifecycleScope.launch { delay(12_000); finish() }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
             else permission.launch(Manifest.permission.RECORD_AUDIO)
@@ -103,7 +119,10 @@ class VeilVoiceActivity : ComponentActivity() {
         setContent {
             val current by PhoneVoiceSession.state.collectAsState()
             val sample = current?.takeIf { it.id == id }
-            VoiceOverlay(sample?.caption ?: "Voz do Veil", sample?.text.orEmpty(), sample?.listening == true, sample?.level ?: 0f)
+            Panel(
+                if (handledPhoneResult) caption else sample?.caption ?: "Voz do Veil",
+                sample?.text.orEmpty(), sample?.listening == true, sample?.level ?: 0f,
+            )
         }
         lifecycleScope.launch {
             PhoneVoiceSession.state.collect { current ->
@@ -111,18 +130,125 @@ class VeilVoiceActivity : ComponentActivity() {
                     finish()
                 } else if (current.done && !handledPhoneResult) {
                     handledPhoneResult = true
-                    val text = current.text
-                    val opened = text.isNotBlank() && executeVoiceCommand(text)
-                    message(when {
-                        opened -> "Abrindo…"
-                        text.isBlank() -> current.caption
-                        else -> "Não encontrei esse app, canal ou título."
-                    }, if (opened) 550 else 1800)
-                    PhoneVoiceSession.caption(id, caption)
+                    handleSpeech(current.text)
                 }
             }
         }
         closeJob = lifecycleScope.launch { delay(16_000); finish() }
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun Panel(title: String, transcript: String, active: Boolean, amplitude: Float) {
+        VoiceOverlay(
+            title, transcript, active, amplitude, answer,
+            onSearch = if (canSearch) ::searchWeb else null,
+            onConfigure = if (canSearch) ::configureGemini else null,
+        )
+    }
+
+    private fun handleSpeech(text: String) {
+        if (text.isBlank()) {
+            message("Nenhuma fala reconhecida.")
+            return
+        }
+        if (executeVoiceCommand(text)) {
+            message("Abrindo…", 650)
+            return
+        }
+        closeJob?.cancel()
+        listening = false
+        level = 0f
+        question = text
+        val local = VoiceAnswers.localAnswer(keyOf(text))
+        if (local != null) {
+            showAnswer("Voz do Veil", local)
+            return
+        }
+        val key = VoiceAnswers.key(this)
+        if (key.isEmpty()) {
+            caption = "Pesquisar na web ou configurar o Gemini"
+            canSearch = true
+            return
+        }
+        caption = "Consultando o Gemini…"
+        lifecycleScope.launch {
+            val result = try {
+                VoiceAnswers.askGemini(key, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (result == null) {
+                caption = "O Gemini não respondeu"
+                canSearch = true
+            } else {
+                showAnswer("Gemini", result)
+            }
+        }
+    }
+
+    private fun showAnswer(title: String, text: String) {
+        caption = title
+        answer = text
+        canSearch = true
+        fun speak() { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "veil-answer") }
+        if (ttsReady) speak()
+        else tts = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS && !isDestroyed && !isFinishing) {
+                ttsReady = (tts?.setLanguage(Locale.forLanguageTag("pt-BR")) ?: TextToSpeech.LANG_NOT_SUPPORTED) >= 0
+                if (ttsReady) speak()
+            }
+        }
+    }
+
+    private fun configureGemini() {
+        val field = EditText(this).apply {
+            hint = "Chave do Google AI Studio"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine()
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Configurar Gemini")
+            .setMessage("Depois de ativar, as perguntas transcritas são enviadas ao Gemini. Os comandos da TV são resolvidos no Veil.")
+            .setView(field)
+            .setPositiveButton("Salvar") { _, _ ->
+                val key = field.text.toString().trim()
+                if (key.isNotEmpty()) {
+                    VoiceAnswers.saveKey(this, key)
+                    answer = ""
+                    canSearch = false
+                    handleSpeech(question)
+                }
+            }
+            .setNeutralButton("Remover chave") { _, _ ->
+                VoiceAnswers.saveKey(this, "")
+                answer = ""
+                caption = "Pesquisar na web ou configurar o Gemini"
+            }
+            .setNegativeButton("Voltar", null)
+            .create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
+
+    private fun searchWeb() {
+        val query = question.replaceFirst(
+            Regex("^(?:pesquis[ae]|busc[ae]|procur[ae])(?: no google)?(?: por)?\s+", RegexOption.IGNORE_CASE),
+            "",
+        ).trim().ifBlank { question }
+        val url = Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", query).build()
+        val searches = listOf(
+            Intent(Intent.ACTION_VIEW, url),
+            Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query),
+        )
+        if (searches.any { runCatching { startActivity(it) }.isSuccess }) finish()
+        else caption = "Nenhum app de pesquisa disponível na TV"
     }
 
     private fun startListening() {
@@ -157,9 +283,7 @@ class VeilVoiceActivity : ComponentActivity() {
                 override fun onPartialResults(partialResults: Bundle?) { spoken = transcript(partialResults) }
                 override fun onResults(results: Bundle?) {
                     spoken = transcript(results)
-                    if (spoken.isBlank()) message("Nenhuma fala reconhecida.")
-                    else if (executeVoiceCommand(spoken)) message("Abrindo…", 700)
-                    else message("Diga o nome exato de um app, canal ou título do histórico.")
+                    handleSpeech(spoken)
                 }
                 override fun onError(error: Int) {
                     Log.i("VeilVoice", "speech recognizer finished with code $error")
@@ -220,10 +344,15 @@ class VeilVoiceActivity : ComponentActivity() {
 }
 
 @Composable
-private fun VoiceOverlay(caption: String, spoken: String, listening: Boolean, level: Float) {
+private fun VoiceOverlay(
+    caption: String, spoken: String, listening: Boolean, level: Float, answer: String,
+    onSearch: (() -> Unit)?, onConfigure: (() -> Unit)?,
+) {
     Box(Modifier.fillMaxSize()) {
+        val hasActions = onSearch != null || onConfigure != null
+        val panelHeight = if (answer.isNotEmpty()) 198.dp else if (hasActions) 142.dp else 110.dp
         Box(
-            Modifier.fillMaxWidth().height(110.dp).background(
+            Modifier.fillMaxWidth().height(panelHeight).background(
                 Brush.verticalGradient(listOf(Color(0xF5222134), Color(0xE71B1A28), Color(0xA61B1721))),
             ),
         ) {
@@ -242,13 +371,21 @@ private fun VoiceOverlay(caption: String, spoken: String, listening: Boolean, le
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(caption, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     if (listening || spoken.isNotBlank()) Text(
-                        spoken.ifBlank { "Diga o nome de um app, canal ou título" },
+                        spoken.ifBlank { "Faça uma pergunta ou diga um comando" },
                         fontSize = 13.sp, color = Color(0xFFD3CDDD), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    if (answer.isNotEmpty()) Text(
+                        answer, modifier = Modifier.widthIn(max = 720.dp), fontSize = 15.sp,
+                        color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasActions) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        onSearch?.let { Pill(it, animateFocus = false) { Text("Pesquisar na web", fontSize = 12.sp) } }
+                        onConfigure?.let { Pill(it, animateFocus = false) { Text("Configurar Gemini", fontSize = 12.sp) } }
+                    }
                 }
             }
         }
-        VoiceWave(level, listening, Modifier.fillMaxWidth().padding(top = 86.dp).height(47.dp))
+        VoiceWave(level, listening, Modifier.fillMaxWidth().padding(top = panelHeight - 24.dp).height(47.dp))
     }
 }
 
