@@ -74,7 +74,9 @@ import dev.veil.installer.remote.RemoteStore
 import dev.veil.installer.remote.VoiceRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -498,10 +500,10 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DPad(Modifier.weight(1f)) { key -> client.press(key) }
             Column(Modifier.width(92.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                KeyButton("Home", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.HOME) }
+                KeyButton("Início", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.HOME) }
                 KeyButton("Voltar", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.BACK) }
                 KeyButton("Menu", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.MENU) }
-                KeyButton("Power", Modifier.fillMaxWidth().height(50.dp), accent = RRed) { client.press(Keys.POWER) }
+                KeyButton("Ligar", Modifier.fillMaxWidth().height(50.dp), accent = RRed) { client.press(Keys.POWER) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -510,7 +512,7 @@ private fun ControlScreen(client: RemoteClient, host: String, tvName: String, on
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KeyButton("Retroceder", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_REWIND) }
-                KeyButton("Play/Pause", Modifier.weight(1f).height(44.dp), fontSize = 13, accent = RLime) { client.press(Keys.MEDIA_PLAY_PAUSE) }
+                KeyButton("Reproduzir/pausar", Modifier.weight(1f).height(44.dp), fontSize = 13, accent = RLime) { client.press(Keys.MEDIA_PLAY_PAUSE) }
                 KeyButton("Avançar", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_FAST_FORWARD) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -591,24 +593,25 @@ private fun VolumeStrip(ready: RemoteClient.Conn.Ready?, onVolumeUp: () -> Unit,
  */
 @Composable
 private fun Modifier.keyRepeat(key: Int, onKey: (Int) -> Unit): Modifier {
-    var down by remember { mutableStateOf(false) }
     val latestOnKey by rememberUpdatedState(onKey)
-    LaunchedEffect(down) {
-        if (!down) return@LaunchedEffect
-        latestOnKey(key)
-        delay(420)
-        while (true) {
-            latestOnKey(key)
-            delay(130)
-        }
-    }
     return pointerInput(key) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            down = true
-            val up = waitForUpOrCancellation()
-            down = false
-            if (up != null) up.consume()
+        coroutineScope {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                latestOnKey(key)
+                val repeats = launch {
+                    delay(420)
+                    while (isActive) {
+                        latestOnKey(key)
+                        delay(130)
+                    }
+                }
+                try {
+                    waitForUpOrCancellation()?.consume()
+                } finally {
+                    repeats.cancel()
+                }
+            }
         }
     }
 }
