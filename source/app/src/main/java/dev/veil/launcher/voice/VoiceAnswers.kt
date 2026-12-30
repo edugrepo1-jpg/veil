@@ -27,14 +27,24 @@ internal object VoiceAnswers {
         }.apply()
     }
 
-    /** Questions about the local clock do not require a network connection or an account. */
+    /** Common questions that the Veil can answer without a network connection or an account. */
     fun localAnswer(normalized: String, now: ZonedDateTime = ZonedDateTime.now()): String? = when (normalized) {
-        "que horas sao", "qual e a hora", "qual a hora", "que hora e", "horas" ->
+        "oi", "ola", "ola tudo bem", "oi tudo bem", "tudo bem", "bom dia", "boa tarde", "boa noite" ->
+            "Olá! Posso abrir um app, sintonizar um canal ou pesquisar algo para você."
+        "que horas sao", "quantas horas sao", "qual e a hora", "qual a hora", "que hora e", "horas" ->
             "Agora são ${now.format(DateTimeFormatter.ofPattern("HH:mm", portuguese))}."
         "que dia e hoje", "qual e a data de hoje", "qual a data de hoje", "qual e a data", "data de hoje" ->
             "Hoje é ${now.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", portuguese))}."
         else -> null
     }
+
+    private val searchCommand = Regex(
+        """^(?:pesquis[ae]|busque|busca|procur[ae])(?: n[ao] (?:google|web))?(?: por)?\s+(.+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun searchQuery(text: String): String? = searchCommand.matchEntire(text.trim())
+        ?.groupValues?.get(1)?.trim()?.takeIf(String::isNotBlank)
 
     suspend fun askGemini(apiKey: String, question: String): String? = withContext(Dispatchers.IO) {
         val request = JSONObject()

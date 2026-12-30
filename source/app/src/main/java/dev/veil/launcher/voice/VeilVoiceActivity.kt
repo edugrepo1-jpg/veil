@@ -174,9 +174,16 @@ class VeilVoiceActivity : ComponentActivity() {
         listening = false
         level = 0f
         question = text
-        val local = VoiceAnswers.localAnswer(keyOf(text))
+        val normalized = keyOf(text)
+            .removePrefix("pode me dizer ")
+            .removeSuffix(" por favor")
+        val local = VoiceAnswers.localAnswer(normalized)
         if (local != null) {
-            showAnswer("Voz do Veil", local)
+            showAnswer("Voz do Veil", local, offerSearch = false)
+            return
+        }
+        VoiceAnswers.searchQuery(text)?.let {
+            searchWeb()
             return
         }
         val key = VoiceAnswers.key(this)
@@ -203,10 +210,10 @@ class VeilVoiceActivity : ComponentActivity() {
         }
     }
 
-    private fun showAnswer(title: String, text: String) {
+    private fun showAnswer(title: String, text: String, offerSearch: Boolean = true) {
         caption = title
         answer = text
-        canSearch = true
+        canSearch = offerSearch
         fun speak() { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "veil-answer") }
         if (ttsReady) speak()
         else tts = TextToSpeech(this) { result ->
@@ -248,10 +255,7 @@ class VeilVoiceActivity : ComponentActivity() {
     }
 
     private fun searchWeb() {
-        val query = question.replaceFirst(
-            Regex("""^(?:pesquis[ae]|busc[ae]|procur[ae])(?: no google)?(?: por)?\s+""", RegexOption.IGNORE_CASE),
-            "",
-        ).trim().ifBlank { question }
+        val query = VoiceAnswers.searchQuery(question) ?: question
         val url = Uri.parse("https://www.google.com/search").buildUpon().appendQueryParameter("q", query).build()
         searchUrl = url
     }
