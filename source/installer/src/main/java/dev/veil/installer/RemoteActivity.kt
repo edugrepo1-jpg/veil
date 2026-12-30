@@ -3,6 +3,7 @@ package dev.veil.installer
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,6 +20,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -28,7 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +40,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,10 +49,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -55,7 +68,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.veil.installer.remote.Keys
@@ -94,8 +106,6 @@ private val RRed = Color(0xFFFF7A7A)
 
 /** Android TV's remote service announces itself under this mDNS service on the Wi-Fi. */
 private const val REMOTE_SERVICE = "_androidtvremote2._tcp"
-
-/** Holding the voice button at least this long is push-to-talk (release sends); a faster tap keeps the mic open. */
 
 /**
  * Full remote control for Android TV / Google TV (Mi Box, Chromecast with Google TV, most smart TVs
@@ -402,178 +412,245 @@ private fun pairError(e: Throwable?, host: String): String = when (e) {
 
 // ---- The remote itself ----
 
+private enum class RemotePage(val label: String) {
+    CONTROL("Controle"),
+    NUMBERS("Números"),
+    KEYBOARD("Teclado"),
+    APPS("Apps"),
+}
+
 @Composable
 private fun ControlScreen(client: RemoteClient, host: String, tvName: String, onRepair: () -> Unit, onForget: () -> Unit) {
     val conn by client.state.collectAsState()
     val prompt by client.prompt.collectAsState()
-    var showKeyboard by remember { mutableStateOf(false) }
-    BackHandler(enabled = showKeyboard) { showKeyboard = false }
+    var page by rememberSaveable { mutableStateOf(RemotePage.CONTROL) }
+    var showDevices by remember { mutableStateOf(false) }
+    val pageStates = rememberSaveableStateHolder()
+    val ready = conn as? RemoteClient.Conn.Ready
+    val status = when (conn) {
+        is RemoteClient.Conn.Ready -> "Conectada"
+        is RemoteClient.Conn.Connecting -> "Conectando…"
+        is RemoteClient.Conn.Offline -> "Reconectando…"
+        is RemoteClient.Conn.Failed -> "Conexão recusada"
+        RemoteClient.Conn.Idle -> "Aguardando conexão"
+    }
+    val dot = when (conn) {
+        is RemoteClient.Conn.Ready -> RTeal
+        is RemoteClient.Conn.Failed -> RRed
+        else -> RAmber
+    }
+    BackHandler(enabled = page != RemotePage.CONTROL) { page = RemotePage.CONTROL }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp)) {
-        // Header: TV name and live connection state.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Controle remoto", color = RText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val dot = when (conn) {
-                        is RemoteClient.Conn.Ready -> RTeal
-                        is RemoteClient.Conn.Failed -> RRed
-                        else -> RAmber
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 504.dp).fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(tvName.ifBlank { host }, color = RText, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).background(dot, CircleShape))
+                        Text(status, color = RMuted, fontSize = 12.sp)
                     }
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(6.dp))
-                    val status = when (val c = conn) {
-                        is RemoteClient.Conn.Ready -> tvName.ifBlank { host }
-                        is RemoteClient.Conn.Connecting -> "Conectando a $host…"
-                        is RemoteClient.Conn.Offline -> "Sem conexão — tentando de novo"
-                        is RemoteClient.Conn.Failed -> "Conexão recusada"
-                        RemoteClient.Conn.Idle -> tvName.ifBlank { host }
+                }
+                Box {
+                    KeyButton("TVs", Modifier.heightIn(min = 48.dp).widthIn(min = 65.dp), fontSize = 13) {
+                        showDevices = true
                     }
-                    Text(status, color = RMuted, fontSize = 13.sp, maxLines = 1)
+                    DropdownMenu(expanded = showDevices, onDismissRequest = { showDevices = false }) {
+                        DropdownMenuItem(text = { Text("Reparear esta TV") }, onClick = {
+                            showDevices = false
+                            onRepair()
+                        })
+                        DropdownMenuItem(text = { Text("Trocar TV") }, onClick = {
+                            showDevices = false
+                            onForget()
+                        })
+                    }
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "Reparear", color = RLime, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onRepair).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-                Text(
-                    "Trocar TV", color = RMuted, fontSize = 13.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onForget).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        val failed = conn as? RemoteClient.Conn.Failed
-        if (failed != null) {
+            Spacer(Modifier.height(8.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(RCard)
-                    .border(1.dp, RRed.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().selectableGroup()
+                    .background(RCard, RoundedCornerShape(22.dp))
+                    .border(1.dp, RLine, RoundedCornerShape(22.dp)),
             ) {
-                Text(failed.reason, color = RText, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "Reparear", color = RLime, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onRepair).padding(horizontal = 8.dp, vertical = 6.dp),
-                )
+                RemotePage.entries.forEach { item ->
+                    val selected = item == page
+                    val shape = RoundedCornerShape(22.dp)
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                            .background(if (selected) RLime.copy(alpha = 0.14f) else Color.Transparent)
+                            .selectable(selected, role = Role.Tab) { page = item },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            item.label, color = if (selected) RLime else RMuted,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
         }
 
-        val offline = conn as? RemoteClient.Conn.Offline
-        if (offline != null) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(RCard)
-                    .border(1.dp, RAmber.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        pageStates.SaveableStateProvider(page.name) {
+            Column(
+                Modifier.widthIn(max = 504.dp).fillMaxWidth().weight(1f)
+                    .verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(offline.reason, color = RText, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "Tentar agora", color = RLime, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { client.retryNow() }.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        VolumeStrip(
-            ready = conn as? RemoteClient.Conn.Ready,
-            onVolumeUp = { client.press(Keys.VOLUME_UP) },
-            onVolumeDown = { client.press(Keys.VOLUME_DOWN) },
-            onMute = { client.press(Keys.VOLUME_MUTE) },
-        )
-        Spacer(Modifier.height(12.dp))
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DPad(Modifier.weight(1f)) { key -> client.press(key) }
-            Column(Modifier.width(92.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                KeyButton("Início", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.HOME) }
-                KeyButton("Voltar", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.BACK) }
-                KeyButton("Menu", Modifier.fillMaxWidth().height(50.dp)) { client.press(Keys.MENU) }
-                KeyButton("Ligar", Modifier.fillMaxWidth().height(50.dp), accent = RRed) { client.press(Keys.POWER) }
+                (conn as? RemoteClient.Conn.Failed)?.let {
+                    ConnectionNotice(it.reason, "Reparear", RRed, onRepair)
+                }
+                (conn as? RemoteClient.Conn.Offline)?.let {
+                    ConnectionNotice(it.reason, "Tentar agora", RAmber) { client.retryNow() }
+                }
+                when (page) {
+                    RemotePage.CONTROL -> MainRemote(client, ready) { page = RemotePage.KEYBOARD }
+                    RemotePage.NUMBERS -> NumberKeys(client)
+                    RemotePage.KEYBOARD -> KeyboardPanel(client, prompt)
+                    RemotePage.APPS -> {
+                        AppsGrid { link -> client.launchApp(link) }
+                        Text(
+                            "Protocolo Android TV Remote v2 · tronikos/androidtvremote2 (Apache-2.0) e Ayaan48/universal-tv-remote.",
+                            color = RMuted, fontSize = 11.sp, lineHeight = 16.sp,
+                        )
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-
-        // Playback keys.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KeyButton("Retroceder", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_REWIND) }
-                KeyButton("Reproduzir/pausar", Modifier.weight(1f).height(44.dp), fontSize = 13, accent = RLime) { client.press(Keys.MEDIA_PLAY_PAUSE) }
-                KeyButton("Avançar", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_FAST_FORWARD) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KeyButton("Anterior", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_PREVIOUS) }
-                KeyButton("Parar", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_STOP) }
-                KeyButton("Próximo", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.MEDIA_NEXT) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Buscar", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.SEARCH) }
-            KeyButton("Teclado", Modifier.weight(1f).height(44.dp), fontSize = 13, accent = if (showKeyboard) RLime else null) { showKeyboard = !showKeyboard }
-            KeyButton("Entrada", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.TV_INPUT) }
-            KeyButton("Ajustes", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.SETTINGS) }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        if (showKeyboard) {
-            KeyboardPanel(client, prompt)
-            Spacer(Modifier.height(10.dp))
-        }
-
-        VeilPhoneVoiceButton()
-        Spacer(Modifier.height(14.dp))
-
-        SectionTitle("Apps")
-        Spacer(Modifier.height(6.dp))
-        AppsGrid { link -> client.launchApp(link) }
-
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "Protocolo Android TV Remote v2 (mesmo do app Google TV). Implementação baseada em tronikos/androidtvremote2 (Apache-2.0), " +
-                "na especificação pública do Google TV pairing protocol e em Ayaan48/universal-tv-remote (referência).",
-            color = RMuted, fontSize = 11.sp, lineHeight = 15.sp,
-        )
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun VolumeStrip(ready: RemoteClient.Conn.Ready?, onVolumeUp: () -> Unit, onVolumeDown: () -> Unit, onMute: () -> Unit) {
-    val v = ready?.volume
+private fun ConnectionNotice(description: String, action: String, tint: Color, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(RCard).border(1.dp, RLine, RoundedCornerShape(18.dp)).padding(12.dp),
+        Modifier.fillMaxWidth().background(RCard, RoundedCornerShape(16.dp))
+            .border(1.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        RoundKey("−", 46.dp, onClick = onVolumeDown)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (v?.muted == true) "Mudo" else "Volume", color = RText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                val label = when {
-                    v == null || v.max <= 0 -> "—"
-                    v.muted -> "mudo"
-                    else -> "${v.level} / ${v.max}"
+        Text(description, Modifier.weight(1f).padding(start = 4.dp), color = RText, fontSize = 13.sp)
+        KeyButton(action, Modifier.heightIn(min = 48.dp), accent = tint, fontSize = 12, onClick = onClick)
+    }
+}
+
+@Composable
+private fun MainRemote(client: RemoteClient, ready: RemoteClient.Conn.Ready?, onKeyboard: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Voltar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.BACK) }
+        KeyButton("Início", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.HOME) }
+        KeyButton("Menu", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MENU) }
+        KeyButton("Energia", Modifier.weight(1f).heightIn(min = 48.dp), accent = RRed, fontSize = 12) { client.press(Keys.POWER) }
+    }
+
+    val volume = ready?.volume
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (maxWidth >= 306.dp) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RemoteRocker("Volume", Keys.VOLUME_UP, Keys.VOLUME_DOWN) { client.press(it) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    DPad(Modifier.widthIn(max = 236.dp).fillMaxWidth()) { client.press(it) }
                 }
-                Text(label, color = RMuted, fontSize = 12.sp)
+                RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
             }
-            Spacer(Modifier.height(6.dp))
-            val fraction = if (v == null || v.max <= 0) 0f else (v.level.toFloat() / v.max).coerceIn(0f, 1f)
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = if (v?.muted == true) RAmber else RLime,
-                trackColor = RLine,
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DPad(Modifier.widthIn(max = 200.dp).fillMaxWidth()) { client.press(it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RemoteRocker("Volume", Keys.VOLUME_UP, Keys.VOLUME_DOWN) { client.press(it) }
+                    RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
+                }
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (volume != null && volume.max > 0) {
+            Text(
+                "${volume.level}/${volume.max}", Modifier.align(Alignment.CenterVertically),
+                color = RMuted, fontSize = 12.sp,
             )
         }
-        RoundKey("+", 46.dp, onClick = onVolumeUp)
-        Spacer(Modifier.width(8.dp))
-        RoundKey("Mudo", 54.dp, fontSize = 11, onClick = onMute)
+        KeyButton(
+            if (volume?.muted == true) "Com som" else "Mudo",
+            Modifier.weight(1f).heightIn(min = 48.dp),
+            accent = if (volume?.muted == true) RLime else null, fontSize = 12,
+        ) { client.press(Keys.VOLUME_MUTE) }
+        KeyButton("Teclado", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12, onClick = onKeyboard)
+        KeyButton("Ajustes", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.SETTINGS) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Retroceder", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MEDIA_REWIND) }
+        KeyButton("Play / pausa", Modifier.weight(1f).heightIn(min = 48.dp), accent = RLime, fontSize = 12) { client.press(Keys.MEDIA_PLAY_PAUSE) }
+        KeyButton("Avançar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 12) { client.press(Keys.MEDIA_FAST_FORWARD) }
+    }
+    VeilPhoneVoiceButton()
+}
+
+@Composable
+private fun RemoteRocker(label: String, increase: Int, decrease: Int, onKey: (Int) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.width(52.dp).background(RCard, shape).border(1.dp, RLine, shape),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        RepeatingKey("+", "$label mais", increase, onKey)
+        Text(label, color = RMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        RepeatingKey("−", "$label menos", decrease, onKey)
+    }
+}
+
+@Composable
+private fun RepeatingKey(text: String, description: String, key: Int, onKey: (Int) -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(20.dp))
+            .background(if (pressed) RLime.copy(alpha = 0.18f) else Color.Transparent)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { onKey(key); true }
+            }.keyRepeat(key, onKey) { pressed = it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = RText, fontSize = 23.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+@Composable
+private fun NumberKeys(client: RemoteClient) {
+    for (row in listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9))) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { number ->
+                KeyButton(number.toString(), Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 20) {
+                    client.press(KeyEvent.KEYCODE_0 + number)
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Apagar", Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 13) { client.press(Keys.DEL) }
+        KeyButton("0", Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 20) { client.press(KeyEvent.KEYCODE_0) }
+        KeyButton("Enter", Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 13) { client.press(Keys.ENTER) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Buscar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.SEARCH) }
+        KeyButton("Entrada", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.TV_INPUT) }
+        KeyButton("Guia", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.GUIDE) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeyButton("Anterior", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.MEDIA_PREVIOUS) }
+        KeyButton("Parar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.MEDIA_STOP) }
+        KeyButton("Próximo", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.MEDIA_NEXT) }
     }
 }
 
@@ -582,12 +659,14 @@ private fun VolumeStrip(ready: RemoteClient.Conn.Ready?, onVolumeUp: () -> Unit,
  * down (first repeat after ~0.4 s, then every ~0.13 s). A quick tap sends it exactly once.
  */
 @Composable
-private fun Modifier.keyRepeat(key: Int, onKey: (Int) -> Unit): Modifier {
+private fun Modifier.keyRepeat(key: Int, onKey: (Int) -> Unit, onPressed: (Boolean) -> Unit): Modifier {
     val latestOnKey by rememberUpdatedState(onKey)
+    val latestOnPressed by rememberUpdatedState(onPressed)
     return pointerInput(key) {
         coroutineScope {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
+                latestOnPressed(true)
                 latestOnKey(key)
                 val repeats = launch {
                     delay(420)
@@ -600,6 +679,7 @@ private fun Modifier.keyRepeat(key: Int, onKey: (Int) -> Unit): Modifier {
                     waitForUpOrCancellation()?.consume()
                 } finally {
                     repeats.cancel()
+                    latestOnPressed(false)
                 }
             }
         }
@@ -608,65 +688,52 @@ private fun Modifier.keyRepeat(key: Int, onKey: (Int) -> Unit): Modifier {
 
 @Composable
 private fun DPad(modifier: Modifier = Modifier, onKey: (Int) -> Unit) {
-    Box(modifier.aspectRatio(1f).clip(CircleShape).background(RCard).border(1.dp, RLine, CircleShape)) {
+    Box(modifier.aspectRatio(1f)) {
+        DirectionKey("Cima", Keys.DPAD_UP, 0f, Modifier.align(Alignment.TopCenter), onKey)
+        DirectionKey("Baixo", Keys.DPAD_DOWN, 180f, Modifier.align(Alignment.BottomCenter), onKey)
+        DirectionKey("Esquerda", Keys.DPAD_LEFT, 270f, Modifier.align(Alignment.CenterStart), onKey)
+        DirectionKey("Direita", Keys.DPAD_RIGHT, 90f, Modifier.align(Alignment.CenterEnd), onKey)
         Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth(0.36f).fillMaxHeight(0.32f)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .semantics { contentDescription = "Cima" }
-                .keyRepeat(Keys.DPAD_UP, onKey),
+            Modifier.align(Alignment.Center).fillMaxSize(0.32f).clip(CircleShape)
+                .background(RLime).clickable(role = Role.Button) { onKey(Keys.DPAD_CENTER) },
             contentAlignment = Alignment.Center,
-        ) { Arrow(0f) }
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.36f).fillMaxHeight(0.32f)
-                .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                .semantics { contentDescription = "Baixo" }
-                .keyRepeat(Keys.DPAD_DOWN, onKey),
-            contentAlignment = Alignment.Center,
-        ) { Arrow(180f) }
-        Box(
-            Modifier.align(Alignment.CenterStart).fillMaxHeight(0.36f).fillMaxWidth(0.32f)
-                .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp))
-                .semantics { contentDescription = "Esquerda" }
-                .keyRepeat(Keys.DPAD_LEFT, onKey),
-            contentAlignment = Alignment.Center,
-        ) { Arrow(270f) }
-        Box(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight(0.36f).fillMaxWidth(0.32f)
-                .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-                .semantics { contentDescription = "Direita" }
-                .keyRepeat(Keys.DPAD_RIGHT, onKey),
-            contentAlignment = Alignment.Center,
-        ) { Arrow(90f) }
-        Box(
-            Modifier.align(Alignment.Center).fillMaxSize(0.42f).clip(CircleShape).background(RLime).clickable { onKey(Keys.DPAD_CENTER) },
-            contentAlignment = Alignment.Center,
-        ) { Text("OK", color = RBg, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-    }
-}
-
-/** A clean triangle drawn with a path (no font glyph needed); 0° points up, 90° right, 180° down, 270° left. */
-@Composable
-private fun Arrow(degrees: Float) {
-    Canvas(Modifier.size(26.dp)) {
-        rotate(degrees = degrees, pivot = center) {
-            val w = size.width
-            val h = size.height
-            val path = Path().apply {
-                moveTo(w / 2f, h * 0.14f)
-                lineTo(w * 0.88f, h * 0.82f)
-                lineTo(w * 0.12f, h * 0.82f)
-                close()
-            }
-            drawPath(path, RText)
+        ) {
+            Text("OK", color = RBg, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
+@Composable
+private fun BoxScope.DirectionKey(label: String, key: Int, degrees: Float, modifier: Modifier, onKey: (Int) -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(21.dp)
+    Box(
+        modifier.fillMaxSize(0.29f).clip(shape)
+            .background(if (pressed) RLime.copy(alpha = 0.19f) else RCard).border(1.dp, RLine, shape)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick { onKey(key); true }
+            }.keyRepeat(key, onKey) { pressed = it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            rotate(degrees, center) {
+                val chevron = Path().apply {
+                    moveTo(size.width * 0.18f, size.height * 0.62f)
+                    lineTo(size.width * 0.5f, size.height * 0.30f)
+                    lineTo(size.width * 0.82f, size.height * 0.62f)
+                }
+                drawPath(chevron, RText, style = Stroke(2.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
 
 @Composable
 private fun KeyboardPanel(client: RemoteClient, prompt: RemoteClient.TextPrompt?) {
     val context = LocalContext.current
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     fun send() {
         if (text.isBlank()) return
         if (client.sendText(text)) {
@@ -699,11 +766,11 @@ private fun KeyboardPanel(client: RemoteClient, prompt: RemoteClient.TextPrompt?
         )
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyButton("Apagar", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.DEL) }
-            KeyButton("Espaço", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.SPACE) }
-            KeyButton("Enter", Modifier.weight(1f).height(44.dp), fontSize = 13) { client.press(Keys.ENTER) }
+            KeyButton("Apagar", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.DEL) }
+            KeyButton("Espaço", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.SPACE) }
+            KeyButton("Enter", Modifier.weight(1f).heightIn(min = 48.dp), fontSize = 13) { client.press(Keys.ENTER) }
             Button(
-                onClick = { send() }, enabled = text.isNotBlank(), modifier = Modifier.weight(1.2f).height(44.dp),
+                onClick = { send() }, enabled = text.isNotBlank(), modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RLime, contentColor = RBg, disabledContainerColor = RLine, disabledContentColor = RMuted),
             ) { Text("Enviar", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
@@ -728,12 +795,12 @@ private val TV_APPS = listOf(
 @Composable
 private fun AppsGrid(onLaunch: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TV_APPS.chunked(4).forEach { row ->
+        TV_APPS.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { app ->
-                    KeyButton(app.label, Modifier.weight(1f).height(46.dp), fontSize = 12) { onLaunch(app.link) }
+                    KeyButton(app.label, Modifier.weight(1f).heightIn(min = 56.dp), fontSize = 14) { onLaunch(app.link) }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -762,16 +829,6 @@ private fun BusyRow(text: String) = Row(verticalAlignment = Alignment.CenterVert
     CircularProgressIndicator(Modifier.size(18.dp), color = RLime, strokeWidth = 2.dp)
     Spacer(Modifier.width(10.dp))
     Text(text, color = RText, fontSize = 14.sp)
-}
-
-@Composable
-private fun RoundKey(label: String, size: Dp, fontSize: Int = 20, onClick: () -> Unit) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(RLine).border(1.dp, RLine, CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = RText, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
-    }
 }
 
 @Composable
