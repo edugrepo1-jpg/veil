@@ -27,10 +27,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -94,7 +94,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val NOW_EDGE = 48.dp
-private val NOW_PANEL_TOP = 52.dp
+private val NOW_PANEL_START = 60.dp
+private val NOW_PANEL_TOP = 23.dp
+private val NOW_TYPE_INDENT = 21.dp
 private val NOW_BG = Color(0xFF07080B)
 
 private val PILL_WIDTH = 56.dp
@@ -106,12 +108,12 @@ private val PILL_ROOM = 4.dp
 private val PILL_BG_DIM = Color(0xE60B0D12)
 private val PILL_SHAPE = RoundedCornerShape(50)
 
-// "Onde assistir": the metadata row keeps 48 dp of height (the synopsis below does not move with the 22 dp
-// badge); the label + pill block sits 45 dp in from the panel edge and 4 dp (1 dp + 3 dp) under the synopsis.
+// The metadata row reserves its height independently of the badge.
+// Give the synopsis and streaming section separate alignment within the title panel.
 private val META_ROW_MIN_HEIGHT = 48.dp
 private val META_GAP = 5.dp
-private val PROVIDER_BLOCK_START = 45.dp
-private val PROVIDER_BLOCK_TOP = 4.dp
+private val PROVIDER_BLOCK_START = 57.dp
+private val PROVIDER_BLOCK_TOP = 11.dp
 // 3 dp here + the pill row's 2 dp top content padding = the 5 dp gap between the label box and the pills.
 private val PROVIDER_LABEL_GAP = 3.dp
 
@@ -334,7 +336,9 @@ fun WatchNowScreen(state: LauncherState) {
                             },
                             firstAction = firstAction,
                             onBackToPoster = backToPoster,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = NOW_EDGE, top = NOW_PANEL_TOP).width(486.dp),
+                            modifier = Modifier.align(Alignment.TopStart)
+                                .padding(start = NOW_PANEL_START, top = NOW_PANEL_TOP)
+                                .width(486.dp),
                         )
                     }
                 }
@@ -395,6 +399,7 @@ private fun Panel(
             if (shown.isMovie) "FILME" else "SÉRIE",
             fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
             color = Veil.Accent,
+            modifier = Modifier.padding(start = NOW_TYPE_INDENT),
         )
         WatchNowTitle(shown, waitingForDetails = ui == null || ui.loading)
         // Year, age rating, genres and the TMDB badge on one left-aligned line, 5 dp apart. The row reserves
@@ -416,9 +421,8 @@ private fun Panel(
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        // Section label + provider pills: the block sits 45 dp in from the panel edge and 3 dp lower than the
-        // old label; the label is centred over the row of pills (56 dp × n + 10 dp × (n − 1)) and the pills
-        // start 5 dp under the label box. The legal credit + TMDB notice are no longer drawn on screen.
+        // Center the label over the provider row, allowing the words to extend past a single pill.
+        // The row itself keeps its approved pill sizes and scrolls when providers exceed the panel width.
         val availability = ui?.detail?.availability
         val providers = remember(availability) {
             availability?.let { providerPillOrder(it.providers) }.orEmpty()
@@ -427,9 +431,10 @@ private fun Panel(
         Column(Modifier.padding(start = PROVIDER_BLOCK_START, top = PROVIDER_BLOCK_TOP)) {
             Text(
                 "ONDE ASSISTIR", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 1.3.sp,
-                textAlign = if (rowWidth != null) TextAlign.Center else TextAlign.Start,
-                modifier = if (rowWidth != null) Modifier.requiredWidth(rowWidth) else Modifier,
+                letterSpacing = 1.3.sp, maxLines = 1, softWrap = false,
+                modifier = if (rowWidth != null) {
+                    Modifier.width(rowWidth).wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
+                } else Modifier,
             )
             Spacer(Modifier.height(PROVIDER_LABEL_GAP))
             ProviderArea(state, shown, ui, onRetry, firstAction, onBackToPoster)
