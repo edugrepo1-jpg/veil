@@ -13,6 +13,13 @@ import org.junit.Test
  * then list order.
  */
 class UniTVSyncTest {
+    @org.junit.Test fun confirmsOnlyTheRequestedTitleOnAnOpenedDetailScreen() {
+        org.junit.Assert.assertTrue(matchesUniTvTitle("Mistério: Noite de Verão", "MISTERIO – NOITE DE VERAO "))
+        org.junit.Assert.assertFalse(matchesUniTvTitle("Mistério: Noite de Verão", "Mistério: O Retorno"))
+        org.junit.Assert.assertFalse(matchesUniTvTitle("Mistério: Noite de Verão", ""))
+        org.junit.Assert.assertFalse(matchesUniTvTitle("Mistério: Noite de Verão", null))
+    }
+
     @Test fun usesCachedChannelAcrossPagesAndLetsOnlyExactVisibleNameOverrideIt() {
         val cached = "Globo Nordeste HD"
         assertEquals(cached, chooseChannelLabel("Globo", cached, listOf("Globo News", "Globo SP")))

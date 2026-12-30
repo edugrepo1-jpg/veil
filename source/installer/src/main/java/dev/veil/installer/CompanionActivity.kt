@@ -137,6 +137,9 @@ class CompanionActivity : ComponentActivity() {
         @JavascriptInterface fun look(color: String) = runOnUiThread {
             runCatching { bg = Color(android.graphics.Color.parseColor(color)) }
         }
+        @JavascriptInterface fun openRemote() = runOnUiThread {
+            startActivity(Intent(this@CompanionActivity, RemoteActivity::class.java))
+        }
         @JavascriptInterface fun installer() = runOnUiThread {
             startActivity(Intent(this@CompanionActivity, MainActivity::class.java).putExtra(MainActivity.EXTRA_INSTALLER, true))
         }

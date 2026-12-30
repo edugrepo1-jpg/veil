@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,6 +94,7 @@ private fun LauncherState.homeHero(): WatchItem? =
 @Composable
 fun HomeScreen(state: LauncherState) {
     val stillArt = Config.stillHomeArt
+    var searchOpen by remember { mutableStateOf(false) }
     var hero by remember(state) { mutableStateOf(state.homeHero()) }
     LaunchedEffect(state, stillArt) {
         snapshotFlow { state.homeHero() }.collectLatest { item ->
@@ -124,7 +128,7 @@ fun HomeScreen(state: LauncherState) {
     val front = if (state.watchNowFocused) state.watchNowTitle else null
     val backdrop = front?.backdrop(1280) ?: hero?.backdrop ?: hero?.thumb
     val smallArt = front?.backdrop(780) ?: hero?.thumb ?: backdrop
-    if (!stillArt) ArtTintEffect(smallArt, active = !state.veilMenuOpen)
+    ArtTintEffect(smallArt, active = !state.veilMenuOpen, animated = !stillArt)
 
     // Check title logos ahead of time, so the hero can show them without a text-to-logo swap.
     val context = LocalContext.current
@@ -145,7 +149,7 @@ fun HomeScreen(state: LauncherState) {
     // the menu's text always sits on a calm surface. Dropdown panels (Veil menu, privacy) leave the top
     // bar alone; full menus (hold menus, pickers) fade it too.
     val dialogOpen = state.sheet != null || state.privacySheet || state.musicSheet || state.watchSheet != null ||
-        state.weatherPicker || state.vizSettingsOpen || state.updateDialog
+        state.weatherPicker || state.vizSettingsOpen || state.updateDialog || searchOpen
     val panelOpen = state.veilMenuOpen
     // Read only at draw time (graphicsLayer blocks): reading these during composition rebuilt the whole of
     // Home on every frame of the 0.26 s animation whenever a menu opened or closed.
@@ -166,21 +170,40 @@ fun HomeScreen(state: LauncherState) {
         HomeShade(bg = ThemeState.current.bg, glow = if (stillArt) null else ArtTint.target)
         if (stillArt && frosted) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)))
 
-        Column(Modifier.fillMaxSize().padding(top = 26.dp, bottom = 22.dp)) {
-            TopBar(state, modifier = Modifier.zIndex(1f).recede(frostTop).padding(horizontal = EDGE), compact = true)
+        Column(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 24.dp)) {
+            TopBar(
+                state, modifier = Modifier.zIndex(1f).recede(frostTop).padding(horizontal = EDGE),
+                compact = true, onSearch = { searchOpen = true },
+            )
             Spacer(Modifier.weight(1f))
             Column(Modifier.recede(frost)) {
                 Hero(if (state.watchNowFocused) WATCH_NOW_HERO else hero, state, Modifier.padding(horizontal = EDGE), stillArt)
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    "Continuar assistindo", modifier = Modifier.padding(horizontal = EDGE),
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(12.dp))
+                ContinueHeading(state)
+                Spacer(Modifier.height(3.dp))
                 ContinueRow(state, firstWatchFocus, focusKey)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 AppsRow(state, firstFocus, focusKey)
             }
+        }
+    }
+    if (searchOpen) HomeSearch(state) { searchOpen = false }
+}
+
+@Composable
+private fun ContinueHeading(state: LauncherState) {
+    val items = remember(state.items) { state.items.filterNot { it.category == "Canal" } }
+    val total = remember(items) { items.sumOf { it.minutesLeft ?: 0 } }
+    Row(
+        Modifier.padding(horizontal = EDGE),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Continuar assistindo", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        if (items.isNotEmpty() && !state.watchNowFocused) {
+            val position = (state.focusedIndex + 1).coerceIn(1, items.size)
+            val note = if (total > 0) "$position de ${items.size} · Cerca de ${durationText(total)} para colocar em dia"
+                else "$position de ${items.size}"
+            Text(note, fontSize = 10.sp, color = Veil.Text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -269,19 +292,11 @@ private fun Hero(hero: WatchItem?, state: LauncherState, modifier: Modifier, sti
     ) { h -> HeroBody(h, state, stillArt) }
 }
 
-/**
- * Height of the hero block on Home: the text sits right under the TopBar and the rows below stay at the
- * bottom. 266 dp fits the tallest case: CONTINUAR + 100 dp logo + age/genres row + 26 dp rating ring +
- * progress row + four 15 sp synopsis lines (~264 dp with the 3 dp gaps). The logo is capped at 100 dp (the
- * visual standard allows up to 104 dp) so the fourth synopsis line fits instead of ellipsizing on the third.
- */
-private val HERO_HEIGHT = 266.dp
-
 @Composable
 private fun HeroBody(hero: WatchItem?, state: LauncherState, stillArt: Boolean) {
     Column(
-        Modifier.widthIn(max = 520.dp).height(HERO_HEIGHT),
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Top),
+        Modifier.widthIn(max = 690.dp).fillMaxWidth().height(142.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom),
     ) {
         if (hero == null || hero === WATCH_NOW_HERO) {
             val title = if (hero === WATCH_NOW_HERO) "Onde assistir" else "Boas-vindas ao Veil"
@@ -290,84 +305,61 @@ private fun HeroBody(hero: WatchItem?, state: LauncherState, stillArt: Boolean) 
                 state.connected -> null
                 else -> "Conecte seu histórico para retomar filmes e séries."
             }
-            Text(title, fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold)
-            subtitle?.let { Text(it, fontSize = 13.sp, color = Veil.Text.copy(alpha = 0.85f)) }
+            Text(title, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold)
+            subtitle?.let { Text(it, fontSize = 14.sp, color = Veil.Text.copy(alpha = 0.85f)) }
             return@Column
         }
         val youtube = hero.source == Sources.YOUTUBE
         Text(
-            "CONTINUAR", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
-            letterSpacing = 1.3.sp, color = Veil.Accent,
+            "CONTINUAR ASSISTINDO", fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.05.sp, color = Veil.Accent,
         )
         if (youtube) {
             val title = remember(hero.title, hero.customLine) { compactVideoTitle(hero.title, hero.customLine) }
             Text(
-                title, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.8).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                title, fontSize = 46.sp, lineHeight = 49.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-1).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         } else {
-            TitleOrLogo(hero, fontSize = 48.sp, maxLogoHeight = 100.dp, still = stillArt)
-        }
-        val tmdbId = hero.tmdb
-        val info by produceState<Tmdb.TitleInfo?>(null, hero.isMovie, tmdbId) {
-            value = null
-            if (tmdbId != null) {
-                delay(250)
-                value = withContext(Dispatchers.IO) { runCatching { Tmdb.shared.art(hero.isMovie, tmdbId)?.info }.getOrNull() }
-            }
-        }
-        // TMDB's age rating + genres right under the logo/title (like TMDB's own page); gone until the info arrives.
-        CertificationGenresRow(
-            certification = info?.certification,
-            genres = info?.genres.orEmpty(),
-        )
-        val prefix = when {
-            youtube -> listOfNotNull(
-                hero.customLine?.takeIf { it.isNotBlank() } ?: hero.sourceTitle.takeIf { it.isNotBlank() },
-                info?.year,
-            ).joinToString(" · ")
-            hero.source == Sources.UNITV -> listOfNotNull(
-                hero.sourceTitle.takeIf { it.isNotBlank() },
-                uniTvHeroLine(hero.customLine)?.takeIf { it.isNotBlank() },
-                info?.year,
-            ).joinToString(" · ")
-            else -> listOfNotNull(
-                hero.heroLine.takeIf { it.isNotBlank() },
-                info?.year,
-            ).joinToString(" · ")
-        }
-        val percent = info?.percent
-        if (prefix.isNotEmpty() || percent != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                if (prefix.isNotEmpty()) {
-                    Text(
-                        prefix, fontSize = 14.sp, lineHeight = 18.sp, color = Veil.Text.copy(alpha = 0.9f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    )
+            val loadedLogo by produceState<Pair<String, String?>?>(null, hero.key, hero.logo, hero.tmdb) {
+                val id = hero.tmdb
+                val logo = if (hero.logo != null || id == null) hero.logo else {
+                    withContext(Dispatchers.IO) { runCatching { Tmdb.shared.art(hero.isMovie, id)?.logo }.getOrNull() }
                 }
-                if (percent != null) TmdbScore(percent = percent, compact = true)
+                value = hero.key to logo
+            }
+            val current = loadedLogo?.takeIf { it.first == hero.key }
+            val logo = hero.logo ?: current?.second
+            if (logo != null || current != null || hero.tmdb == null) {
+                TitleOrLogo(hero.copy(logo = logo), fontSize = 48.sp, maxLogoHeight = 75.dp, still = stillArt)
+            } else {
+                Spacer(Modifier.height(43.dp))
             }
         }
+        val line = when {
+            youtube -> hero.customLine ?: hero.sourceTitle
+            hero.source == Sources.UNITV -> uniTvHeroLine(hero.customLine) ?: hero.heroLine
+            else -> hero.heroLine
+        }
+        if (line.isNotBlank()) Text(
+            line, fontSize = 15.sp, lineHeight = 18.sp, color = Veil.Text.copy(alpha = 0.94f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         if (hero.minutesLeft != null || hero.progress > 0f) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (hero.progress > 0f) ProgressLine(
-                    hero.progress, color = Veil.Accent, track = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier.width(132.dp),
+                    hero.progress, color = Veil.Accent, track = Color.White.copy(alpha = 0.3f),
+                    modifier = Modifier.width(120.dp),
                 )
-                Text(hero.remainingLine, fontSize = 13.sp, lineHeight = 16.sp, color = Veil.Text.copy(alpha = 0.86f))
+                val context = LocalContext.current
+                val left = hero.minutesLeft
+                val line = if (left != null) {
+                    val finish = android.text.format.DateFormat.getTimeFormat(context)
+                        .format(java.util.Date(state.minuteTick + left * 60_000L))
+                    "Faltam ${durationText(left)} · termina às $finish"
+                } else hero.remainingLine
+                Text(line, fontSize = 11.sp, lineHeight = 14.sp, color = Veil.Text.copy(alpha = 0.79f))
             }
-        }
-        info?.overview?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                it, fontSize = 12.sp, lineHeight = 15.sp, color = Veil.Text.copy(alpha = 0.84f),
-                maxLines = 4, overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -573,70 +565,66 @@ private fun MessagePill(
 private fun AppsRow(state: LauncherState, firstFocus: FocusRequester, focusKey: (String) -> FocusRequester) {
     val homeApps = state.homeApps
     val hasLive = state.sourceApp(Sources.UNITV) != null
-    val focusedIndex = remember {
-        when (val last = state.lastFocusKey) {
-            "all-apps" -> homeApps.size + if (hasLive) 1 else 0
-            "live" -> homeApps.size
-            else -> homeApps.indexOfFirst { last == "app:" + it.pkg }.coerceAtLeast(0)
-        }
-    }
-    val listState = rememberLazyListState(focusedIndex.coerceAtMost((homeApps.size - 4).coerceAtLeast(0)))
-    LazyRow(
-        state = listState,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 6.dp, bottom = 8.dp),
-        modifier = Modifier.fillMaxWidth().then(
-            if (Config.stillHomeArt) Modifier else Modifier.edgeFade(listState.canScrollBackward, listState.canScrollForward),
-        ),
-    ) {
-        itemsIndexed(homeApps, key = { _, app -> app.pkg }, contentType = { _, _ -> "app" }) { index, app ->
-            AppPill(
-                app = app,
-                onClick = { state.launch(app) },
-                onLongClick = { state.sheet = AppSheet(app, fromHome = true) },
-                modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
-                    .remembered(state, "app:" + app.pkg, focusKey),
-            )
-        }
-        if (hasLive) item(key = "live", contentType = "app") {
-            Pill(
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.fillMaxWidth().padding(horizontal = EDGE), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(shape).background(Color.White.copy(alpha = 0.11f)).border(1.dp, Veil.Line, shape)
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            homeApps.forEachIndexed { index, app ->
+                androidx.compose.runtime.key(app.pkg) {
+                    AppPill(
+                        app = app,
+                        onClick = { state.launch(app) },
+                        onLongClick = { state.sheet = AppSheet(app, fromHome = true) },
+                        modifier = Modifier.then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                            .remembered(state, "app:" + app.pkg, focusKey),
+                        compact = true,
+                    )
+                }
+            }
+            if (hasLive) Pill(
                 onClick = { state.screen = Screen.LIVE }, animateFocus = !Config.stillHomeArt,
+                padding = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
                 modifier = Modifier.remembered(state, "live", focusKey),
             ) {
                 Box(
-                    Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
+                    Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(VeilIcons.Live, contentDescription = null, modifier = Modifier.size(14.dp), tint = LocalContentColor.current)
+                    Icon(VeilIcons.Live, contentDescription = null, modifier = Modifier.size(12.dp), tint = LocalContentColor.current)
                 }
-                Text("Ao vivo", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("Ao vivo", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-        }
-        item(key = "all-apps", contentType = "app") {
             AllAppsPill(
                 onClick = { state.screen = Screen.DRAWER },
                 modifier = Modifier.then(if (homeApps.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier)
                     .remembered(state, "all-apps", focusKey),
+                compact = true,
             )
         }
     }
 }
 
 /**
- * The show's official title logo (TMDB) when it's light enough to read on Veil's dark hero; otherwise the
- * title in Veil's type. Swaps with a soft crossfade if the logo check finishes after the hero appears.
+ * The official title logo. Fall back to the title only when no image is available or loading fails.
  */
 @Composable
 internal fun TitleOrLogo(
     item: WatchItem, fontSize: androidx.compose.ui.unit.TextUnit, maxLogoHeight: Dp, still: Boolean = Config.lite,
 ) {
-    val logo = item.logo?.takeIf { LogoCheck.readable[it] == true }
+    val logo = item.logo
+    var failed by remember(logo) { mutableStateOf(false) }
     val title: @Composable (String?) -> Unit = { url ->
-        if (url != null) {
+        if (url != null && !failed) {
+            val background = if (LogoCheck.readable[url] == false) {
+                Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.19f))
+            } else Modifier
             AsyncImage(
                 model = url, contentDescription = item.title, contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomStart,
-                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp).sizeIn(maxWidth = 440.dp, maxHeight = maxLogoHeight),
+                alignment = Alignment.CenterStart, onError = { failed = true },
+                modifier = Modifier.sizeIn(maxWidth = 420.dp, minHeight = 32.dp, maxHeight = maxLogoHeight).then(background),
             )
         } else {
             Text(

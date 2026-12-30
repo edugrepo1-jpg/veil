@@ -12,10 +12,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import dev.veil.launcher.BuildConfig
+import dev.veil.launcher.UniTVSync
+import dev.veil.launcher.ui.buildLiveCatalog
 import dev.veil.launcher.data.LocalStore
 import dev.veil.launcher.data.MyPhotos
 import dev.veil.launcher.data.NetflixHistory
 import dev.veil.launcher.setup.MiniHttp
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
 import java.net.ServerSocket
@@ -377,6 +380,7 @@ object CompanionServer {
                     else -> MyPhotos.add(app, r.raw)?.let { JSONObject().put("id", it) }
                         ?: JSONObject().put("error", "The TV couldn't read that picture")
                 }
+                "/api/live" -> live(r)
                 "/api/cw", "/api/search", "/api/open", "/api/share" -> {
                     val s = state ?: return MiniHttp.json(out, JSONObject().put("error", "Veil isn't running on the TV. Press Home on the remote once"))
                     if (r.path == "/api/share") Share.handle(body(r).optString("text"), s)
@@ -387,5 +391,37 @@ object CompanionServer {
             }
         }.getOrElse { Log.w(TAG, "api failed", it); JSONObject().put("error", "failed") }
         MiniHttp.json(out, res)
+    }
+
+    private fun live(r: MiniHttp.Request): JSONObject {
+        val (live, continuous) = runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+            UniTVSync.liveChannels to UniTVSync.channels24
+        }
+        val catalog = buildLiveCatalog(live + continuous)
+        if (r.method == "POST") {
+            val id = body(r).optString("id")
+            val channel = catalog.firstOrNull { it.id == id }
+                ?: return JSONObject().put("error", "Canal indisponível. Atualize a lista e tente novamente.")
+            return runBlocking(kotlinx.coroutines.Dispatchers.Main) {
+                when {
+                    UniTVSync.requestInProgress -> JSONObject().put("error", "Aguarde o UniTV terminar de abrir.")
+                    !UniTVSync.openChannel(channel.openAs) ->
+                        JSONObject().put("error", "Ative o serviço do botão Início no Veil da TV.")
+                    else -> JSONObject().put("ok", true).put("name", channel.name)
+                }
+            }
+        }
+        val cached24 = continuous.toSet()
+        val channels = JSONArray()
+        catalog.forEach { ch ->
+            val category = if (ch.openAs in cached24 || ch.name.contains("24h", ignoreCase = true)) {
+                "Canais 24h"
+            } else ch.cat.title
+            channels.put(
+                JSONObject().put("id", ch.id).put("name", ch.name).put("category", category)
+                    .put("brand", ch.brand).put("quality", ch.quality),
+            )
+        }
+        return JSONObject().put("channels", channels)
     }
 }

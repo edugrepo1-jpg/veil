@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -135,6 +137,8 @@ object VeilIcons {
     val Check = icon("check", "M5 12.5l4.5 4.5L19 7.5")
     val Phone = icon("phone", "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2")
     val ChevronDown = icon("chevron-down", "M6 9l6 6 6-6")
+    val Wifi = icon("wifi", "M2 8a15 15 0 0 1 20 0 M5 12a11 11 0 0 1 14 0 M8 16a6 6 0 0 1 8 0 M12 20h.01")
+    val Bell = icon("bell", "M18 8a6 6 0 0 0-12 0v4c0 2-1 3-2 4h16c-1-1-2-2-2-4V8 M10 20c1 1 3 1 4 0")
     val Search = icon("search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4")
 
     val Timer = icon("timer", "M12 4a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 9v4l2.5 2 M9 2h6")
@@ -181,7 +185,7 @@ object VeilIcons {
 // ---- Top bar (from concept B "Halo") -----------------------------------------------------------
 
 @Composable
-fun Clock(fontSize: TextUnit = 17.sp) {
+fun Clock(fontSize: TextUnit = 17.sp, homeBold: Boolean = false) {
     val context = LocalContext.current
     val time by produceState(initialValue = "") {
         while (true) {
@@ -189,14 +193,26 @@ fun Clock(fontSize: TextUnit = 17.sp) {
             delay(5_000)
         }
     }
-    Text(time, fontSize = fontSize, fontWeight = FontWeight.Normal, letterSpacing = 0.3.sp)
+    Text(
+        time, fontSize = fontSize, letterSpacing = 0.15.sp,
+        fontFamily = if (homeBold) FontFamily.SansSerif else null,
+        fontWeight = if (homeBold) FontWeight.Bold else FontWeight.Normal,
+    )
 }
 
 @Composable
-fun TopBar(state: LauncherState, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun TopBar(
+    state: LauncherState, modifier: Modifier = Modifier, compact: Boolean = false, onSearch: (() -> Unit)? = null,
+) {
+    val home = onSearch != null
+    val capsule = RoundedCornerShape(50)
     Box(modifier.fillMaxWidth().height(if (compact) 38.dp else 34.dp)) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
             VeilMenuAnchor(state, compact = compact)
+            if (onSearch != null) {
+                Spacer(Modifier.width(10.dp))
+                HomeHeaderControl(VeilIcons.Search, "Buscar", onSearch)
+            }
             if (!compact) {
                 Spacer(Modifier.width(10.dp))
                 StorePill(state)
@@ -206,13 +222,17 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier, compact: Boolean
                 }
             }
         }
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            Clock(if (compact) 20.sp else 17.sp)
+        val clockGlass = if (home) Modifier.clip(capsule).background(Color.White.copy(alpha = 0.16f))
+            .border(1.dp, Veil.Line, capsule).padding(horizontal = 14.dp, vertical = 6.dp) else Modifier
+        Row(Modifier.align(Alignment.Center).then(clockGlass), verticalAlignment = Alignment.CenterVertically) {
+            Clock(if (home) 17.sp else if (compact) 20.sp else 17.sp, homeBold = home)
             state.weather?.let { w ->
-                Spacer(Modifier.width(12.dp))
-                Icon(weatherIcon(w), contentDescription = null, modifier = Modifier.size(14.dp), tint = Veil.Text.copy(alpha = 0.9f))
+                if (home) Text(" · ", fontSize = 16.sp, color = Veil.Text.copy(alpha = 0.8f))
+                else Spacer(Modifier.width(12.dp))
+                Icon(weatherIcon(w), contentDescription = null, modifier = Modifier.size(13.dp), tint = Veil.Text.copy(alpha = 0.9f))
                 Spacer(Modifier.width(4.dp))
-                Text(w.degrees, fontSize = 14.sp, color = Veil.Text.copy(alpha = 0.9f))
+                val temperature = if (home && w.degrees.endsWith("°")) "${w.degrees}C" else w.degrees
+                Text(temperature, fontSize = if (home) 17.sp else 14.sp, color = Veil.Text.copy(alpha = 0.94f))
             }
         }
         Row(
@@ -220,6 +240,13 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier, compact: Boolean
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
+            if (home) Row(
+                Modifier.clip(capsule).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Veil.Line, capsule),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HomeHeaderControl(VeilIcons.Wifi, "Configurações de rede", state::openNetworkSettings, glass = false)
+                HomeHeaderControl(VeilIcons.Bell, "Verificar atualizações", state::checkForUpdateNow, glass = false)
+            }
             var privacyFocused by remember { mutableStateOf(false) }
             // Same short delay as the Veil menu, so passing over the pill doesn't flash the panel.
             if (compact) {
@@ -289,6 +316,22 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier, compact: Boolean
                 ) { PrivacyPanel(state) }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeHeaderControl(icon: ImageVector, label: String, action: () -> Unit, glass: Boolean = true) {
+    Surface(
+        onClick = action,
+        modifier = Modifier.size(34.dp).then(if (glass) Modifier.border(1.dp, Veil.Line, CircleShape) else Modifier),
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (glass) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+            contentColor = Veil.Text, focusedContainerColor = Veil.Text, focusedContentColor = Veil.Ink,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(16.dp).align(Alignment.Center))
     }
 }
 
@@ -595,25 +638,38 @@ fun Pill(
 fun dimColor() = LocalContentColor.current.copy(alpha = 0.72f)
 
 @Composable
-internal fun AppPill(app: AppEntry, onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier) {
-    Pill(onClick = onClick, onLongClick = onLongClick, modifier = modifier, animateFocus = !Config.stillHomeArt) {
+internal fun AppPill(
+    app: AppEntry, onClick: () -> Unit, onLongClick: (() -> Unit)?, modifier: Modifier = Modifier, compact: Boolean = false,
+) {
+    val size = if (compact) 24.dp else 30.dp
+    Pill(
+        onClick = onClick, onLongClick = onLongClick, modifier = modifier, animateFocus = !Config.stillHomeArt,
+        padding = if (compact) PaddingValues(horizontal = 7.dp, vertical = 4.dp) else PaddingValues(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+    ) {
         val icon = app.icon
         if (icon != null) {
-            Image(icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
+            Image(icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
         } else {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(Veil.GlassStrong))
+            Box(Modifier.size(size).clip(CircleShape).background(Veil.GlassStrong))
         }
-        Text(app.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            app.label, fontSize = if (compact) 10.5.sp else 11.5.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp),
+        )
     }
 }
 
 @Composable
-internal fun AllAppsPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Pill(onClick = onClick, modifier = modifier, animateFocus = !Config.stillHomeArt) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+internal fun AllAppsPill(onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val size = if (compact) 24.dp else 30.dp
+    Pill(
+        onClick = onClick, modifier = modifier, animateFocus = !Config.stillHomeArt,
+        padding = if (compact) PaddingValues(horizontal = 7.dp, vertical = 4.dp) else PaddingValues(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             Icon(VeilIcons.Grid, contentDescription = null, modifier = Modifier.size(13.dp), tint = LocalContentColor.current)
         }
-        Text("Todos os apps", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Text("Todos os apps", fontSize = if (compact) 10.5.sp else 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

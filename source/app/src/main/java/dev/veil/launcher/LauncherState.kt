@@ -251,15 +251,15 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         homeTick++
     }
 
-    /** Home app row: only streaming apps, at most 5: most used (7 days), then pinned, then the rest installed. */
+    /** Home app row: five apps by seven-day usage, then pinned apps and installed streaming apps. */
     val homeApps: List<AppEntry>
         get() {
-            val streaming = apps.filter { it.category == AppCategory.STREAMING }
-            val pinnedStreaming = pins.mapNotNull { p -> streaming.firstOrNull { it.pkg == p } }
-            if (!showMostUsedApps) return pinnedStreaming.take(5)
-            val ranked = if (hasAppUsageAccess) mostUsedApps.mapNotNull { pkg -> streaming.firstOrNull { it.pkg == pkg } }
+            val pinned = pinnedApps
+            if (!showMostUsedApps) return pinned.take(5)
+            val ranked = if (hasAppUsageAccess) mostUsedApps.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }
                 else emptyList()
-            return (ranked + pinnedStreaming + streaming).distinctBy { it.pkg }.take(5)
+            val streaming = apps.filter { it.category == AppCategory.STREAMING }
+            return (ranked + pinned + streaming + apps).distinctBy { it.pkg }.take(5)
         }
 
     fun toggleHomeApps() {
@@ -1226,6 +1226,10 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     fun launch(app: AppEntry) = start(Intent(app.launch).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     fun openSettings() = start(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun openNetworkSettings() {
+        if (!start(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) openSettings()
+    }
 
     fun openAppInfo(app: AppEntry) = start(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}"))

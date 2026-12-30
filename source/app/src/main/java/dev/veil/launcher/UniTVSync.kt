@@ -255,6 +255,8 @@ object UniTVSync {
         return true
     }
 
+    val requestInProgress: Boolean get() = step != Step.IDLE
+
     fun openChannel(title: String, returnToLive: Boolean = false): Boolean {
         val service = svc ?: return false
         if (step != Step.IDLE) return true
@@ -359,8 +361,8 @@ object UniTVSync {
                 val target = titleTarget ?: return
                 if (root != null) {
                     val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
-                    val title = findBy(root, "$PKG:id/mTextTitle")?.text?.toString().orEmpty()
-                    if (history == null && (keyOf(title) == keyOf(target.title) || unitvWindowClass == VOD_DETAILS)) {
+                    val titles = collectById(root, "$PKG:id/mTextTitle")
+                    if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
                         Log.i(TAG, "opened requested title")
                         stopRequestedOpen()
                         return
@@ -654,4 +656,10 @@ internal fun shortcutFailureToast(hasActiveState: Boolean, hasContext: Boolean):
     hasActiveState -> ShortcutFailureToast.VEIL
     hasContext -> ShortcutFailureToast.SYSTEM
     else -> ShortcutFailureToast.NONE
+}
+
+/** A detail screen confirms a shortcut only when its visible title matches the selected history item. */
+internal fun matchesUniTvTitle(requested: String, shown: String?): Boolean {
+    val key = keyOf(requested)
+    return key.isNotEmpty() && key == keyOf(shown.orEmpty())
 }

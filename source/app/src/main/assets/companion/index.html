@@ -179,6 +179,12 @@
   .pgrid.sel button.on { transform: scale(.9); }
   .pgrid.sel button.on::after { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23111318' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; border-color: var(--accent); }
   .row[hidden], .pgrid button[hidden], .pad[hidden], p[hidden] { display: none; }
+  .live-filters { display: grid; gap: 10px; margin-bottom: 14px; }
+  .live-filters select { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 14px;
+    padding: 8px 12px; background: var(--bg); color: var(--text); font: inherit; }
+  #live-list .small-mark { display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+  #live-list .item { text-align: left; }
+  #live-list .item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .btn.small { padding: 9px 14px; font-size: 14px; }
   label.btn input { display: none; }
   /* More */
@@ -234,14 +240,14 @@
 </head>
 <body>
 <header><div class="mark">Veil<i>.</i></div><div class="device" id="device"></div>
-  <button class="gear" id="app-menu" aria-label="Settings" hidden><svg viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
+  <button class="gear" id="app-menu" aria-label="Configurações" hidden><svg viewBox="0 0 24 24"><path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <main>
   <div class="view on" id="v-load"><div class="spin"></div></div>
 
   <!-- First visit, from the TV's QR code -->
   <div class="view" id="v-pair">
-    <div class="eyebrow" id="pair-eyebrow">Phone companion</div>
-    <h1 id="pair-title">Pair this phone with your TV</h1>
+    <div class="eyebrow" id="pair-eyebrow">Controle pelo celular</div>
+    <h1 id="pair-title">Pareie este celular com a TV</h1>
     <p class="lead" id="pair-lead">You only do this once. After that, this page talks straight to the TV over your Wi-Fi, never over the internet.</p>
     <div class="card">
       <label class="f" for="name">Name this phone (shown on the TV)</label>
@@ -273,11 +279,11 @@
     </div>
     <div class="lyrbtn" id="lyr-row" hidden><button class="btn ghost small" id="lyr-btn">Lyrics</button></div>
     <div class="lyr" id="lyr" hidden><div class="in2" id="lyr-in"></div></div>
-    <div class="card none" id="np-none">Nothing is playing on the TV right now.</div>
+    <div class="card none" id="np-none">Nada está tocando na TV agora.</div>
 
     <div class="sec">Volume</div>
     <div class="card vol">
-      <div class="lbl"><b>TV volume</b><small id="vol-note">Changes the volume of your TV or speakers</small></div>
+      <div class="lbl"><b>Volume da TV</b><small id="vol-note">Ajusta o volume da TV ou das caixas de som</small></div>
       <button class="ib small" id="v-mute" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg></button>
       <button class="ib small" id="v-down" aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
       <button class="ib small" id="v-up" aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
@@ -286,7 +292,7 @@
     <div class="foot">
       <div class="tv"><span class="dot"></span><div><b id="tv-name">Your TV</b><small id="phone-name"></small></div></div>
       <p class="hint" id="bm-hint">Bookmark this page to come back to it. If the TV's address changes, scan the code on the TV again.</p>
-      <button class="btn ghost" id="unpair" style="margin-top:8px">Unpair this phone</button>
+      <button class="btn ghost" id="unpair" style="margin-top:8px">Desparear este celular</button>
     </div>
    </div>
 
@@ -296,9 +302,19 @@
     <p class="muted" id="cw-note"></p>
    </div>
 
+   <div class="tab" id="t-live">
+    <div class="sec">Canais ao vivo</div>
+    <div class="live-filters">
+      <input type="search" id="live-query" aria-label="Buscar canal" placeholder="Buscar canal" autocomplete="off">
+      <select id="live-category" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+    </div>
+    <p class="hint" id="live-status" role="status"></p>
+    <div class="list" id="live-list"></div>
+   </div>
    <div class="tab" id="t-type">
     <div class="sec">Controle</div>
-    <p class="muted" id="nopad" hidden>The arrow buttons need Android 13 or newer on the TV. Back, Home and typing still work.</p>
+    <p class="muted" id="nopad" hidden>Para usar as setas e a voz nesta TV, abra o controle remoto Android TV.</p>
+    <div class="row" id="native-remote" hidden><button class="btn ghost wide" id="native-remote-open">Abrir controle remoto</button></div>
     <div class="pad" id="pad">
       <button class="u" data-k="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       <button class="l" data-k="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -307,17 +323,17 @@
       <button class="d" data-k="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
     <div class="keys3">
-      <button class="btn ghost" id="k-back"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Back</button>
-      <button class="btn ghost" id="k-home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
-      <button class="btn ghost" id="k-amb"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ambient</button>
+      <button class="btn ghost" id="k-back"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Voltar</button>
+      <button class="btn ghost" id="k-home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
+      <button class="btn ghost" id="k-amb"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ambiente</button>
     </div>
     <div class="sec">Digitar na TV</div>
     <div class="card">
-      <div class="fstat" id="f-stat">Select a text field on the TV with the remote</div>
-      <input type="text" id="tx" placeholder="Type here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-      <div class="row2"><button class="btn ghost" id="tx-clear">Clear</button><button class="btn primary" id="tx-enter">Buscar</button></div>
+      <div class="fstat" id="f-stat">Selecione um campo de texto com o controle da TV</div>
+      <input type="text" id="tx" placeholder="Digite aqui" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <div class="row2"><button class="btn ghost" id="tx-clear">Limpar</button><button class="btn primary" id="tx-enter">Buscar</button></div>
     </div>
-    <p class="hint">What you type appears in the TV's text field as you type. Search presses the keyboard's Enter.</p>
+    <p class="hint">O texto aparece no campo selecionado na TV. Buscar envia a tecla Enter.</p>
     <div class="sec">Apps na TV</div>
     <div class="apps" id="apps"></div>
     <p class="muted" id="apps-note"></p>
@@ -447,13 +463,13 @@
   <!-- Not paired (or forgotten on the TV) -->
   <div class="view" id="v-lost">
     <div class="eyebrow">Phone companion</div>
-    <h1 id="lost-title">Pair this phone first</h1>
+    <h1 id="lost-title">Pareie este celular</h1>
     <p class="lead" id="lost-text">Scan the code on the TV with your phone's camera:</p>
     <div class="card" id="lost-steps"><ol class="steps"><li>On the TV, open the Veil menu (top left of Home)</li><li>Choose <b>Phone companion</b></li><li>Scan the code with this phone</li></ol></div>
     <div class="card">
-      <label class="f" for="pin">Or enter the 6-digit code shown under it</label>
+      <label class="f" for="pin">Digite o código de 6 dígitos exibido na TV</label>
       <div class="row" style="flex-wrap:nowrap"><input type="text" id="pin" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="123 456" style="letter-spacing:.2em;font-size:20px">
-      <button class="btn primary" id="pin-go">Pair</button></div>
+      <button class="btn primary" id="pin-go">Parear</button></div>
       <div class="err" id="lost-err"></div>
     </div>
   </div>
@@ -467,8 +483,9 @@
   </div>
 </main>
 <nav class="bar" id="bar">
-  <button data-t="np"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z"/></svg>Playing</button>
-  <button data-t="cw"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 21h8M10 9.5v4l3.5-2z"/></svg>Watch</button>
+  <button data-t="np"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z"/></svg>Tocando</button>
+  <button data-t="cw"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 21h8M10 9.5v4l3.5-2z"/></svg>Histórico</button>
+  <button data-t="live"><svg viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8M10 8l4 2.5-4 2.5z"/></svg>Ao vivo</button>
   <button data-t="type"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7.5l-1.8 1.8M12 7.5l1.8 1.8M12 16.5l-1.8-1.8M12 16.5l1.8-1.8M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"/></svg>Controle</button>
   <button data-t="search"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4"/></svg>Buscar</button>
   <button data-t="more"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg>Mais</button>
@@ -523,7 +540,7 @@
     look(j);
     $('device').textContent = j.tv || '';
     $('tv-name').textContent = j.tv || 'Your TV';
-    $('phone-name').textContent = j.guest ? 'Guest until ' + new Date(j.expires).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : (j.phone ? 'Paired as ' + j.phone : '');
+    $('phone-name').textContent = j.guest ? 'Guest until ' + new Date(j.expires).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : (j.phone ? 'Pareado como ' + j.phone : '');
     if (pendingShare) return doShare();
     show('home');
     if (!document.querySelector('.tab.on')) {
@@ -551,6 +568,7 @@
     if (t === 'type') loadApps();
     try { localStorage.setItem(KEY + '.tab', t); } catch (_) {}
     if (t === 'cw') loadCw();
+    if (t === 'live') loadLive();
     if (t === 'np') poll();
     if (t === 'type') typePoll();
     if (t === 'photos') loadPhotos();
@@ -562,6 +580,59 @@
   const cssUrl = u => u && /^https:\/\/image\.tmdb\.org\//.test(u) ? 'url("' + u.replace(/["\\]/g, '') + '")' : '';
   let toastT = null;
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3000); }
+
+  let liveChannels = [], liveLoading = false, liveSending = false;
+  const channelSearch = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  function showLive() {
+    const q = channelSearch($('live-query').value);
+    const group = $('live-category').value;
+    const visible = liveChannels.filter(ch => (!group || ch.category === group) && channelSearch(ch.name).includes(q));
+    $('live-status').textContent = visible.length ? visible.length + (visible.length === 1 ? ' canal' : ' canais')
+      : (liveChannels.length ? 'Nenhum canal encontrado.' : 'Abra a lista de canais no UniTV para atualizar o catálogo.');
+    $('live-list').innerHTML = visible.map(ch => {
+      const initials = ch.name.split(/\s+/).filter(Boolean).slice(0, 2).map(n => n[0]).join('').toUpperCase();
+      const meta = [ch.category, ch.quality].filter(Boolean).join(' · ');
+      return '<button class="item" data-channel="' + esc(ch.id) + '"><span class="ic small-mark">' + esc(initials) +
+        '</span><span><b>' + esc(ch.name) + '</b><small>' + esc(meta) + '</small></span><span class="chev">›</span></button>';
+    }).join('');
+  }
+
+  async function loadLive() {
+    if (liveLoading) return;
+    liveLoading = true;
+    $('live-status').textContent = 'Consultando a Mi Box…';
+    try {
+      const result = await api('/api/live');
+      if (!Array.isArray(result.channels)) throw new Error(result.error || 'Lista indisponível.');
+      liveChannels = result.channels;
+      const filter = $('live-category'), previous = filter.value;
+      filter.replaceChildren(new Option('Todas as categorias', ''));
+      const groups = Array.from(new Set(liveChannels.map(ch => ch.category)));
+      groups.forEach(group => filter.add(new Option(group, group)));
+      if (groups.includes(previous)) filter.value = previous;
+      showLive();
+    } catch (e) {
+      if (e.unpaired) return lost();
+      $('live-status').textContent = 'Não foi possível consultar os canais. Abra a aba novamente para tentar.';
+    } finally { liveLoading = false; }
+  }
+
+  $('live-query').oninput = showLive;
+  $('live-category').onchange = showLive;
+  $('live-list').onclick = async event => {
+    const button = event.target.closest('button[data-channel]');
+    if (!button || liveSending) return;
+    liveSending = true;
+    button.disabled = true;
+    try {
+      const result = await api('/api/live', {id: button.dataset.channel});
+      toast(result.ok ? 'Abrindo ' + result.name + ' na TV…' : (result.error || 'Não foi possível abrir o canal.'));
+    } catch (e) {
+      if (e.unpaired) return lost();
+      toast('Não foi possível falar com a TV.');
+    } finally { liveSending = false; button.disabled = false; }
+  };
 
   // ---- Action sheet ----
   function sheet(title, sub, overview, actions) {
@@ -622,7 +693,7 @@
       const idle = Date.now() - lastKey > 1200 && pending === null && !sending;
       const set = v => { if (idle && tx.value !== v) tx.value = v; };
       if (j.error) { st.className = 'fstat'; st.textContent = j.error; fieldSig = null; set(''); }
-      else if (!j.field) { st.className = 'fstat'; st.textContent = 'No text field selected. Some apps, like YouTube, draw their own keyboard: use the D-pad there.'; fieldSig = null; set(''); }
+      else if (!j.field) { st.className = 'fstat'; st.textContent = 'Selecione um campo na TV. Apps como YouTube usam o próprio teclado e aceitam as setas do controle.'; fieldSig = null; set(''); }
       else {
         st.className = 'fstat on';
         st.textContent = j.password ? 'Typing into a password field' : 'Typing into ' + (j.hint ? '\u201c' + j.hint + '\u201d' : 'a text field');
@@ -642,7 +713,7 @@
     sending = true;
     while (pending !== null) {
       const body = pending; pending = null;
-      try { const r = await api('/api/type', body); if (r.error === 'nofield' && (body.do === 'text' || body.do === 'enter')) { $('f-stat').className = 'fstat'; $('f-stat').textContent = 'Select a text field on the TV with the remote'; } else if (r.error) toast(r.error); } catch (_) {}
+      try { const r = await api('/api/type', body); if (r.error === 'nofield' && (body.do === 'text' || body.do === 'enter')) { $('f-stat').className = 'fstat'; $('f-stat').textContent = 'Selecione um campo de texto com o controle da TV'; } else if (r.error) toast(r.error); } catch (_) {}
     }
     sending = false;
   }
@@ -1239,13 +1310,15 @@
   // ---- The phone app's settings (only inside the app) ----
   if (inApp) {
     $('app-menu').hidden = false;
-    $('app-menu').onclick = () => sheet('Veil on this phone', '', '', [
-      { label: 'Install, update or remove Veil on a TV', ghost: true, run: () => app('installer') },
+    $('native-remote').hidden = typeof VeilApp.openRemote !== 'function';
+    $('native-remote-open').onclick = () => app('openRemote');
+    $('app-menu').onclick = () => sheet('Veil neste celular', '', '', [
+      { label: 'Instalar, atualizar ou remover o Veil na TV', ghost: true, run: () => app('installer') },
     ]);
     // The app can't scan QR codes: the 6-digit code comes first there.
     $('lost-steps').hidden = true;
     $('bm-hint').textContent = 'If the TV\u2019s address changes, the app finds it again by itself.';
-    $('lost-text').textContent = 'On the TV, open the Veil menu (top left of Home) and choose Phone companion. Then enter the 6-digit code it shows:';
+    $('lost-text').textContent = 'Na TV, abra o menu veil no canto superior esquerdo e escolha Controle pelo celular. Digite o código de 6 dígitos que aparecer:';
   }
 
   // ---- Share to TV ----

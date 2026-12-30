@@ -33,7 +33,7 @@ class Tmdb(private val key: String) {
         val v4 = key.startsWith("eyJ") // v4 read-access token instead of a v3 api key
         val ratings = if (isMovie) "release_dates" else "content_ratings"
         val url = "https://api.themoviedb.org/3/$type/$id" +
-            "?append_to_response=images,$ratings&include_image_language=pt,en,null&language=pt-BR" +
+            "?append_to_response=images,$ratings&include_image_language=$LOGO_LANGUAGES&language=pt-BR" +
             (if (v4) "" else "&api_key=$key")
         val headers = if (v4) mapOf("Authorization" to "Bearer $key") else emptyMap()
         val (code, text) = runCatching { Http.call("GET", url, headers) }.getOrNull() ?: return null
@@ -111,7 +111,7 @@ class Tmdb(private val key: String) {
 
     /** A film with its title logos and outside ids, in one request. */
     fun movie(id: Int): JSONObject? =
-        get("movie/$id", "append_to_response=images,external_ids&include_image_language=en,null")
+        get("movie/$id", "append_to_response=images,external_ids&include_image_language=$LOGO_LANGUAGES")
 
     /** A movie's or show's title (for "Opened … on the TV"). */
     fun title(isMovie: Boolean, id: Int): String? =
@@ -190,7 +190,7 @@ class Tmdb(private val key: String) {
         val ratings = if (type == "movie") "release_dates" else "content_ratings"
         val details = get(
             if (type == "movie") "movie/$id" else "tv/$id",
-            "append_to_response=images,external_ids,$ratings&include_image_language=en,null&language=pt-BR",
+            "append_to_response=images,external_ids,$ratings&include_image_language=$LOGO_LANGUAGES&language=pt-BR",
         ) ?: return null
         val genres = details.optJSONArray("genres")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.str("name") } }.orEmpty()
         val art = Art(
@@ -291,23 +291,22 @@ class Tmdb(private val key: String) {
     }
 
     companion object {
-        /** Best-rated English PNG logo (SVGs can't be drawn without an extra decoder), else any PNG. */
+        private const val LOGO_LANGUAGES = "pt,en,ja,ko,es,fr,it,de,zh,hi,ru,tr,null"
+
+        /** Prefer a published logo in the title's original language and keep readable localized alternatives. */
         fun bestLogo(film: JSONObject): String? {
             val logos = film.obj("images")?.optJSONArray("logos") ?: return null
-            var logo: String? = null
-            var best = -1.0
-            for (pass in 0..1) {
-                for (i in 0 until logos.length()) {
-                    val l = logos.getJSONObject(i)
-                    val path = l.str("file_path") ?: continue
-                    if (!path.endsWith(".png")) continue
-                    if (pass == 0 && l.str("iso_639_1") != "en") continue
-                    val score = l.optDouble("vote_average", 0.0) + l.optInt("vote_count", 0) * 0.01
-                    if (score > best) { best = score; logo = path }
-                }
-                if (logo != null) break
+            val preferred = listOfNotNull(film.str("original_language"), "pt", "en").distinct()
+            val candidates = (0 until logos.length()).mapNotNull(logos::optJSONObject).filter {
+                it.str("file_path")?.endsWith(".png", ignoreCase = true) == true
             }
-            return logo
+            return candidates.minWithOrNull(
+                compareBy<JSONObject> {
+                    val language = it.str("iso_639_1")
+                    val rank = language?.let(preferred::indexOf) ?: -1
+                    if (rank >= 0) rank else if (language == null) preferred.size else preferred.size + 1
+                }.thenByDescending { it.optDouble("vote_average", 0.0) + it.optInt("vote_count", 0) * 0.01 },
+            )?.str("file_path")
         }
 
         private const val IMG = "https://image.tmdb.org/t/p"
