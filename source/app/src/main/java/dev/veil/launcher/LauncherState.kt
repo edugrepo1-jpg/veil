@@ -827,11 +827,6 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Called for every key the activity receives. Returns true if the key should be swallowed. */
     fun onKey(keyCode: Int, down: Boolean, repeat: Boolean = false): Boolean {
         lastInput = System.currentTimeMillis()
-        if (screen == Screen.HOME && (keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ||
-                    keyCode == android.view.KeyEvent.KEYCODE_ASSIST)) {
-            if (down && !repeat) openVoiceSearch()
-            return true
-        }
         if (intro == Intro.ARMED) intro = Intro.NONE         // never leave a blank screen up
         if (down && intro == Intro.PLAYING) {               // any button skips the intro
             intro = Intro.NONE
@@ -845,6 +840,17 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         }
         if (down && ambient) {
             ambient = false
+            swallowKey = keyCode
+            return true
+        }
+        if (down && keyCode == android.view.KeyEvent.KEYCODE_MENU && screen == Screen.HOME &&
+            sheet == null && !privacySheet && !musicSheet && !weatherPicker && !vizSettingsOpen &&
+            !updateDialog && watchSheet == null
+        ) {
+            if (!repeat) {
+                veilMenuOpen = !veilMenuOpen
+                if (veilMenuOpen) veilMenuFocusTick++ else focusHome()
+            }
             swallowKey = keyCode
             return true
         }
