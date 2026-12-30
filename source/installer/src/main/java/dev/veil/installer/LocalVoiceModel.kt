@@ -23,8 +23,8 @@ internal object LocalVoiceModel {
 
     private fun modelDirectory(context: Context): File {
         val root = File(context.filesDir, NAME)
-        val ready = File(root, "conf/model.conf")
-        if (ready.isFile && File(root, "am/final.mdl").isFile) return root
+        val ready = File(root, "mfcc.conf")
+        if (ready.isFile && File(root, "final.mdl").isFile) return root
 
         val staging = File(context.filesDir, "$NAME.tmp")
         staging.deleteRecursively()
@@ -43,7 +43,7 @@ internal object LocalVoiceModel {
                     target.outputStream().use { zip.copyTo(it) }
                 }
             }
-            if (!File(staging, "conf/model.conf").isFile || !File(staging, "am/final.mdl").isFile) {
+            if (!File(staging, "mfcc.conf").isFile || !File(staging, "final.mdl").isFile) {
                 throw IOException("O modelo de voz está incompleto.")
             }
             root.deleteRecursively()
