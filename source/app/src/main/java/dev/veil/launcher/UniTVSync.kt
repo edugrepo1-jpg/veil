@@ -44,6 +44,7 @@ object UniTVSync {
     private const val ID_CHANNEL_NAME = "$PKG:id/mTvChannelName"
     private const val ID_CHANNEL_NUMBER = "$PKG:id/mTvNumber"
     private const val ID_TABS = "$PKG:id/mGridTab"
+    private const val UNITV_HOME = "com.main.ui.activity.HomeActivity"
     private const val VOD_DETAILS = "com.vod.ui.activity.VodDetailsActivity"
     private const val VOD_SEARCH = "com.vod.ui.activity.VodSearchActivity"
     private const val ID_SEARCH = "$PKG:id/mIvSearch"
@@ -95,6 +96,8 @@ object UniTVSync {
         var submittedAt = 0L
         var nextActionAt = 0L
         var triedShortQuery = false
+        var reuseCatalog = false
+        var backToCatalogAttempts = 0
     }
 
     internal data class ChannelNotice(val id: String, val message: String, val failed: Boolean = false)
@@ -159,6 +162,7 @@ object UniTVSync {
     private var channelTarget: ChannelTarget? = null
     private var titleTarget: TitleTarget? = null
     private var unitvWindowClass: String? = null
+    private var detailsFromCatalog = false
     private data class ViewedTitle(
         val id: String,
         val episode: Int,
@@ -189,6 +193,8 @@ object UniTVSync {
         recentChannelIds = decodeRecents(service.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE).getString(RECENTS, null))
         lastChannelPage = emptyList()
         lastHistoryPage = emptyList()
+        unitvWindowClass = null
+        detailsFromCatalog = false
         handler.post { if (svc === service) refreshWindow() }
     }
 
@@ -212,7 +218,12 @@ object UniTVSync {
         val service = svc ?: return
         // The progress window belongs to Veil and doesn't change which app is in front.
         if (titleTarget != null && pkg == service.packageName && cls != MainActivity::class.java.name) return
-        if (pkg == PKG && cls?.endsWith("Activity") == true) unitvWindowClass = cls
+        if (pkg == PKG && cls?.endsWith("Activity") == true) {
+            if (cls != unitvWindowClass) {
+                detailsFromCatalog = cls == VOD_DETAILS && unitvWindowClass == VOD_SEARCH
+                unitvWindowClass = cls
+            }
+        }
         setForeground(pkg == PKG)
     }
 
@@ -445,7 +456,6 @@ object UniTVSync {
         }
         val target = TitleTarget(item)
         titleTarget = target
-        unitvWindowClass = null
         leftFullscreen = false
         selectedEpisode = false
         resumedMovie = false
@@ -468,16 +478,26 @@ object UniTVSync {
     }
 
     private fun startTitleSearch(service: HomeButtonService) {
-        val launch = service.packageManager.getLeanbackLaunchIntentForPackage(PKG)
-            ?: service.packageManager.getLaunchIntentForPackage(PKG)
-        // Start with the normal UniTV home even if its previous task was left in Meus Registros.
-        // The app retains its data, playback positions and account.
-        val started = launch != null && runCatching {
-            service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        }.isSuccess
-        if (!started) {
-            fail("Não foi possível abrir o UniTV.", restoreLauncher = false)
-            return
+        val target = titleTarget ?: return
+        val knownCatalog = unitvWindowClass == UNITV_HOME || unitvWindowClass == VOD_SEARCH ||
+            (unitvWindowClass == VOD_DETAILS && detailsFromCatalog)
+        target.reuseCatalog = knownCatalog
+        val alreadyInCatalog = knownCatalog && service.rootInActiveWindow?.packageName?.toString() == PKG
+        if (alreadyInCatalog) {
+            Log.i(TAG, "reusing the active UniTV catalog")
+        } else {
+            val launch = service.packageManager.getLeanbackLaunchIntentForPackage(PKG)
+                ?: service.packageManager.getLaunchIntentForPackage(PKG)
+            // The task can be reused only if Veil last saw a catalog screen. An unknown screen
+            // starts from a fresh UniTV home, so a task left in Meus Registros is never restored.
+            val taskFlag = if (knownCatalog) Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED else Intent.FLAG_ACTIVITY_CLEAR_TASK
+            val started = launch != null && runCatching {
+                service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or taskFlag))
+            }.isSuccess
+            if (!started) {
+                fail("Não foi possível abrir o UniTV.", restoreLauncher = false)
+                return
+            }
         }
         stepAt = SystemClock.elapsedRealtime()
         step = Step.OPEN_TITLE_SEARCH
@@ -581,7 +601,7 @@ object UniTVSync {
             }
             Step.OPEN_TITLE_SEARCH -> {
                 val target = titleTarget ?: return
-                if (root != null && unitvWindowClass == VOD_SEARCH) {
+                if (root != null && findBy(root, ID_SEARCH_INPUT) != null) {
                     step = Step.SEARCH_TITLE
                     stepAt = now
                     target.nextActionAt = now
@@ -590,8 +610,20 @@ object UniTVSync {
                 } else if (now - stepAt > 26_000L) {
                     fail("O UniTV demorou para abrir a busca.")
                 } else if (root != null && now >= target.nextActionAt) {
-                    findBy(root, ID_SEARCH)?.takeIf { it.isVisibleToUser }?.let { search ->
-                        if (clickNode(s, search)) target.nextActionAt = now + 1_000L
+                    val search = findBy(root, ID_SEARCH)?.takeIf { it.isVisibleToUser }
+                    if (search != null && clickNode(s, search)) {
+                        target.nextActionAt = now + 1_800L
+                    } else if (active != null && target.reuseCatalog && detailsFromCatalog && unitvWindowClass == VOD_DETAILS &&
+                        target.backToCatalogAttempts < 2 && findBy(root, ID_VOD_PLAYER) != null
+                    ) {
+                        // The preceding activity was the catalog search, so Back can only close
+                        // the full-screen player or return directly to that search.
+                        if (s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
+                            target.backToCatalogAttempts++
+                            target.nextActionAt = now + 650L
+                        }
+                    } else if (findBy(root, ID_RB_HISTORY) != null) {
+                        fail("Abra o título novamente depois de sair dos Registros do UniTV.")
                     }
                 }
             }
@@ -644,13 +676,13 @@ object UniTVSync {
     private fun searchTitle(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
         val target = titleTarget ?: return
         if (now < target.nextActionAt) return
-        if (unitvWindowClass != VOD_SEARCH) return
         val input = findBy(root, ID_SEARCH_INPUT)?.takeIf { it.isVisibleToUser && !it.isPassword } ?: return
         val shownText = input.text?.toString().orEmpty()
         val actual = if (input.isShowingHintText || shownText == input.hintText?.toString() ||
             shownText == "Pesquise filmes, séries ou diretores.") "" else shownText
         if (keyOf(actual) != keyOf(target.query)) {
             if (!target.sentText) {
+                target.reuseCatalog = false
                 val accepted = input.isEditable && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, target.query)
                 })
@@ -661,7 +693,13 @@ object UniTVSync {
             enterSearchKeys(s, root, target, actual)
             return
         }
-        if (target.submittedAt == 0L) {
+        val results = findBy(root, ID_SEARCH_RESULTS)
+        val matches = results?.let { grid ->
+            collectById(grid, ID_NAME).filter { it.isVisibleToUser && matchesUniTvTitle(target.item.title, it.text?.toString()) }
+                .mapNotNull { it.parent?.takeIf { row -> row.isClickable } }
+                .filter { matchesUniTvSearchSeason(target.item, findBy(it, ID_SEARCH_TYPE)?.text?.toString()) }
+        }.orEmpty()
+        if (target.submittedAt == 0L && !(target.reuseCatalog && matches.isNotEmpty())) {
             val submit = findBy(root, ID_SEARCH_SUBMIT)?.takeIf { it.isVisibleToUser } ?: return
             if (clickNode(s, submit)) {
                 target.submittedAt = now
@@ -669,12 +707,6 @@ object UniTVSync {
             }
             return
         }
-        val results = findBy(root, ID_SEARCH_RESULTS)
-        val matches = results?.let { grid ->
-            collectById(grid, ID_NAME).filter { it.isVisibleToUser && matchesUniTvTitle(target.item.title, it.text?.toString()) }
-                .mapNotNull { it.parent?.takeIf { row -> row.isClickable } }
-                .filter { matchesUniTvSearchSeason(target.item, findBy(it, ID_SEARCH_TYPE)?.text?.toString()) }
-        }.orEmpty()
         if (matches.size > 1) {
             fail("O UniTV encontrou mais de um resultado para este título.")
         } else if (matches.size == 1 && clickNode(s, matches.single())) {
@@ -720,7 +752,7 @@ object UniTVSync {
     }
 
     private fun verifyTitle(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long) {
-        if (unitvWindowClass != VOD_DETAILS) return
+        if (unitvWindowClass != VOD_DETAILS && findBy(root, ID_VOD_PLAYER) == null) return
         val item = target.item
         val dialog = if (item.isMovie) movieResumeDialog(root) else null
         if (dialog != null) {
