@@ -981,21 +981,10 @@ private fun ProviderPill(
     val slug = remember(provider.id, provider.name) { providerIconSlug(provider.id, provider.name) }
     val surface = remember(slug) { providerSurface(slug) }
     val action = if (provider.installed) "Abrir ${provider.name}" else "Ver ${provider.name} na Play Store"
-    val offerLabel = remember(provider.types) {
-        provider.types.sortedBy { it.ordinal }.joinToString(" · ") {
-            when (it) {
-                WatchNow.ProviderType.FLATRATE -> "Assinatura"
-                WatchNow.ProviderType.FREE -> "Grátis"
-                WatchNow.ProviderType.ADS -> "Com anúncios"
-                WatchNow.ProviderType.RENT -> "Aluguel"
-                WatchNow.ProviderType.BUY -> "Compra"
-            }
-        }
-    }
     Surface(
         onClick = { Sfx.select(); onClick() },
         modifier = modifier
-            .semantics(mergeDescendants = true) { contentDescription = listOf(action, offerLabel).filter(String::isNotBlank).joinToString(", ") }
+            .semantics(mergeDescendants = true) { contentDescription = action }
             .focusSound(0.94f),
         shape = ClickableSurfaceDefaults.shape(PILL_SHAPE),
         colors = ClickableSurfaceDefaults.colors(
@@ -1013,21 +1002,8 @@ private fun ProviderPill(
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (Config.stillHomeArt) 1f else 1.03f),
         glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow.None),
     ) {
-        if (offerLabel.isEmpty()) {
-            Box(Modifier.size(PILL_WIDTH, PILL_HEIGHT), contentAlignment = Alignment.Center) {
-                ProviderMark(provider, slug, appIcon)
-            }
-        } else {
-            Row(
-                Modifier.heightIn(min = PILL_HEIGHT).padding(horizontal = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(PILL_ICON_WIDTH, PILL_ICON_HEIGHT), contentAlignment = Alignment.Center) {
-                    ProviderMark(provider, slug, appIcon)
-                }
-                Text(offerLabel, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-            }
+        Box(Modifier.size(PILL_WIDTH, PILL_HEIGHT), contentAlignment = Alignment.Center) {
+            ProviderMark(provider, slug, appIcon)
         }
     }
 }
