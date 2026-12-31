@@ -135,8 +135,8 @@ fun LiveScreen(state: LauncherState) {
     val restoreFocus = remember { FocusRequester() }
     val failedId = UniTVSync.channelNotice?.takeIf { it.failed }?.id
     val returnId = failedId?.takeIf { id -> channels.any { it.id == id } }
-    LaunchedEffect(returnId, state.inFront, tab) {
-        if (returnId == null || !state.inFront) return@LaunchedEffect
+    LaunchedEffect(returnId, state.visible, tab) {
+        if (returnId == null || !state.visible) return@LaunchedEffect
         val index = if (tab == LiveTab.All) allRows.indexOfFirst { it is LiveRow.Channel && it.channel.id == returnId }
             else channels.indexOfFirst { it.id == returnId } + if (tab == LiveTab.Recent) 1 else 0
         if (index >= 0) {

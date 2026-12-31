@@ -569,18 +569,26 @@ object UniTVSync {
         val status = findBy(root, ID_DETAIL_UPDATE)?.text?.toString()
         val (season, _) = readUniTvEpisode(status) ?: return false
         if (season != target.season) return false
-        val selection = findBy(root, ID_EPISODES)?.takeIf { it.isVisibleToUser } ?: return false
-        val numbered = collectById(selection, ID_DETAIL_TITLE).mapNotNull { node ->
-            val number = node.text?.toString()?.trim()?.toIntOrNull() ?: return@mapNotNull null
-            if (!node.isVisibleToUser) return@mapNotNull null
+        val selection = findBy(root, ID_EPISODES) ?: return false
+        val panel = Rect()
+        selection.getBoundsInScreen(panel)
+        if (panel.isEmpty) return false
+
+        fun visibleBounds(node: AccessibilityNodeInfo): Rect? {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
-            number to bounds
+            return bounds.takeIf { !it.isEmpty && panel.contains(it.centerX(), it.centerY()) }
         }
-        val playing = collectById(selection, ID_PLAYING).filter { it.isVisibleToUser }.singleOrNull()
-        if (playing != null) {
-            val marker = Rect()
-            playing.getBoundsInScreen(marker)
+
+        // The handoff overlay can make the player report a covered ancestor as invisible.
+        // Keep verification inside the episode panel using its screen bounds and the playback marker.
+        val numbered = collectById(selection, ID_DETAIL_TITLE).mapNotNull { node ->
+            val number = node.text?.toString()?.trim()?.toIntOrNull() ?: return@mapNotNull null
+            visibleBounds(node)?.let { number to it }
+        }
+        val markers = collectById(selection, ID_PLAYING).mapNotNull(::visibleBounds).distinct()
+        val marker = markers.singleOrNull()
+        if (marker != null) {
             val row = numbered.filter { (_, bounds) -> bounds.top <= marker.centerY() && marker.centerY() < bounds.bottom }
             val centers = row.map { (number, bounds) -> number to bounds.centerX() }
             if (episodeAtMarker(marker.centerX(), centers) == target.episode) return true

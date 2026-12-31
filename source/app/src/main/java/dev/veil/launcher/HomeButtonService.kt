@@ -94,7 +94,8 @@ class HomeButtonService : AccessibilityService() {
 
     internal fun returnFromTitleLoading() {
         goHome(resumeScreen = true)
-        titleOverlay?.postDelayed({ hideTitleLoading() }, 900)
+        val overlay = titleOverlay ?: return
+        overlay.postDelayed({ if (titleOverlay === overlay) hideTitleLoading() }, 900)
     }
 
     internal fun hideTitleLoading() {
