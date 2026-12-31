@@ -32,6 +32,7 @@ internal class UniTvLoadingView(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val shapes = Path()
+    private val player = Path()
     private val motion = Matrix()
     private var backdrop: LinearGradient? = null
     private var sweep: LinearGradient? = null
@@ -39,7 +40,7 @@ internal class UniTvLoadingView(
     private var scale = 1f
     private var left = 0f
     private var top = 0f
-    private var shimmerWidth = 0f
+    private val shimmerWidth = 285f
     private var startedAt = 0L
     private val animate = android.animation.ValueAnimator.areAnimatorsEnabled()
 
@@ -63,22 +64,38 @@ internal class UniTvLoadingView(
             intArrayOf(0xFF1D2839.toInt(), 0xFF171E2B.toInt(), 0xFF11151C.toInt()),
             floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
 
-        titlePaint.textSize = 37f
-        titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, 408)
+        titlePaint.textSize = 36f
+        titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, 424)
             .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(2)
             .setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-        val afterTitle = 252f + (titleLayout?.height ?: 46)
+
+        player.rewind()
+        player.addRoundRect(528f, 52f, 912f, 268f, 20f, 20f, Path.Direction.CW)
         shapes.rewind()
-        shapes.addRoundRect(518f, 118f, 912f, 340f, 18f, 18f, Path.Direction.CW)
-        shapes.addRoundRect(50f, afterTitle + 38f, 342f, afterTitle + 45f, 4f, 4f, Path.Direction.CW)
-        shapes.addRoundRect(50f, afterTitle + 54f, 260f, afterTitle + 61f, 4f, 4f, Path.Direction.CW)
-        repeat(4) { index ->
-            val x = 50f + index * 194f
-            shapes.addRoundRect(x, 442f, x + 174f, 480f, 18f, 18f, Path.Direction.CW)
+        val metadata = 102f + (titleLayout?.height ?: 44) + if (episode != null) 38f else 18f
+        skeleton(48f, metadata, 104f, 14f, 7f)
+        skeleton(162f, metadata, 75f, 14f, 7f)
+        skeleton(48f, metadata + 34f, 411f, 7f, 4f)
+        skeleton(48f, metadata + 52f, 376f, 7f, 4f)
+        skeleton(48f, metadata + 70f, 277f, 7f, 4f)
+
+        shapes.addCircle(720f, 160f, 30f, Path.Direction.CW)
+        skeleton(552f, 242f, 336f, 4f, 2f)
+        repeat(5) { index ->
+            skeleton(48f + index * 150f, 305f, 130f, 35f, 17.5f)
         }
-        shimmerWidth = 285f
+        skeleton(48f, 379f, 104f, 11f, 5.5f)
+        if (episode != null) {
+            repeat(9) { index -> skeleton(48f + index * 85f, 410f, 68f, 34f, 12f) }
+        } else {
+            repeat(5) { index -> skeleton(48f + index * 156f, 410f, 138f, 77f, 13f) }
+        }
         sweep = LinearGradient(0f, 0f, shimmerWidth, 0f,
             intArrayOf(0x0085A3D0, 0x4185A3D0, 0x0085A3D0), null, Shader.TileMode.CLAMP)
+    }
+
+    private fun skeleton(x: Float, y: Float, width: Float, height: Float, radius: Float) {
+        shapes.addRoundRect(x, y, x + width, y + height, radius, radius, Path.Direction.CW)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -90,6 +107,8 @@ internal class UniTvLoadingView(
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(scale, scale)
+        paint.color = 0xFF232D3C.toInt()
+        canvas.drawPath(player, paint)
         paint.color = 0xFF303A4B.toInt()
         canvas.drawPath(shapes, paint)
         val gradient = sweep
@@ -104,16 +123,16 @@ internal class UniTvLoadingView(
 
         captionPaint.textSize = 13f
         captionPaint.color = 0xFFD9FF6B.toInt()
-        canvas.drawText("ABRINDO NO UNITV", 50f, 232f, captionPaint)
+        canvas.drawText("ABRINDO NO UNITV", 48f, 78f, captionPaint)
         titleLayout?.let { layout ->
             canvas.save()
-            canvas.translate(48f, 252f)
+            canvas.translate(46f, 102f)
             layout.draw(canvas)
             canvas.restore()
             episode?.let {
                 captionPaint.textSize = 15f
                 captionPaint.color = 0xFFB4BCC9.toInt()
-                canvas.drawText(it, 50f, 252f + layout.height + 23f, captionPaint)
+                canvas.drawText(it, 48f, 102f + layout.height + 23f, captionPaint)
             }
         }
         canvas.restore()
