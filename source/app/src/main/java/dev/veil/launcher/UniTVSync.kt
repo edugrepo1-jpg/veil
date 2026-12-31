@@ -154,6 +154,7 @@ object UniTVSync {
     private var waitingForCover = false
     private var selectedEpisode = false
     private var resumedMovie = false
+    private var expectMovieResume = false
     private var detailsSeenAt = 0L
     private var leftFullscreen = false
 
@@ -376,6 +377,7 @@ object UniTVSync {
         waitingForCover = true
         selectedEpisode = false
         resumedMovie = false
+        expectMovieResume = false
         detailsSeenAt = 0L
         val shown = service.showTitleLoading(item.title, target.episodeLine) {
             if (titleTarget === target) launchUnitv(service).error?.let { fail(it) }
@@ -516,14 +518,22 @@ object UniTVSync {
                 val target = titleTarget ?: return
                 if (root != null) {
                     val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
-                    if (history == null && target.isMovie && !resumedMovie && resumeMovie(s, root, target)) {
-                        resumedMovie = true
-                        stepAt = now
+                    val dialog = if (history == null && target.isMovie) movieResumeDialog(root) else null
+                    if (dialog != null) {
+                        if (!resumedMovie && resumeMovie(s, dialog, target)) {
+                            resumedMovie = true
+                            stepAt = now
+                            Log.i(TAG, "accepted UniTV movie resume")
+                        }
+                        if (now - stepAt > 12_000L) fail()
                         return
                     }
                     val titles = collectById(root, ID_DETAIL_TITLE)
                     if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
                         if (detailsSeenAt == 0L) detailsSeenAt = now
+                        // The detail view arrives first. A saved-position prompt may only attach after
+                        // UniTV finishes preparing the player.
+                        if (expectMovieResume && !resumedMovie && now - detailsSeenAt < 6_000L) return
                         if (verifyEpisode(s, root, target, now)) {
                             Log.i(TAG, if (target.episodeLine != null) "opened requested episode" else "opened requested title")
                             stopRequestedOpen()
@@ -574,11 +584,14 @@ object UniTVSync {
         }
     }
 
-    private fun resumeMovie(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget): Boolean {
-        val resume = findBy(root, ID_RESUME)?.takeIf { it.isVisibleToUser } ?: return false
-        val replay = findBy(root, ID_REPLAY)?.takeIf { it.isVisibleToUser } ?: return false
-        val position = findBy(root, ID_RESUME_POSITION)?.takeIf { it.isVisibleToUser } ?: return false
-        if (resume.windowId != replay.windowId || resume.windowId != position.windowId) return false
+    private fun movieResumeDialog(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val resume = findBy(root, ID_RESUME)?.takeIf { it.isVisibleToUser } ?: return null
+        val replay = findBy(root, ID_REPLAY)?.takeIf { it.isVisibleToUser } ?: return null
+        val position = findBy(root, ID_RESUME_POSITION)?.takeIf { it.isVisibleToUser } ?: return null
+        return resume.takeIf { it.windowId == replay.windowId && it.windowId == position.windowId }
+    }
+
+    private fun resumeMovie(s: HomeButtonService, resume: AccessibilityNodeInfo, target: TitleTarget): Boolean {
         val matchingDetails = unitvWindowClass == VOD_DETAILS || s.windows
             .asSequence()
             .mapNotNull { it.root }
@@ -639,6 +652,7 @@ object UniTVSync {
         if (row != null) {
             val node = row.first
             if (tapNode(s, node.parent ?: node) || clickNode(s, node)) {
+                expectMovieResume = target.isMovie && row.second.positionMs > 0
                 tappedItem = false
                 step = Step.VERIFY_TITLE
                 stepAt = now
