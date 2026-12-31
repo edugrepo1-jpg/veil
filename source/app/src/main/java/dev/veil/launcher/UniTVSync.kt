@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -44,7 +45,15 @@ object UniTVSync {
     private const val ID_CHANNEL_NUMBER = "$PKG:id/mTvNumber"
     private const val ID_TABS = "$PKG:id/mGridTab"
     private const val VOD_DETAILS = "com.vod.ui.activity.VodDetailsActivity"
-    private const val ID_RECORDS = "$PKG:id/mImgRecords"
+    private const val VOD_SEARCH = "com.vod.ui.activity.VodSearchActivity"
+    private const val ID_SEARCH = "$PKG:id/mIvSearch"
+    private const val ID_SEARCH_INPUT = "$PKG:id/etSearchInput"
+    private const val ID_SEARCH_KEYBOARD = "$PKG:id/leftKeybord"
+    private const val ID_SEARCH_CLEAR = "$PKG:id/ibKeyClear"
+    private const val ID_SEARCH_SPACE = "$PKG:id/ibKeySpace"
+    private const val ID_SEARCH_SUBMIT = "$PKG:id/mBtKeySearch"
+    private const val ID_SEARCH_RESULTS = "$PKG:id/mVgvShowResult"
+    private const val ID_SEARCH_TYPE = "$PKG:id/tvVideoState"
     private const val ID_RB_HISTORY = "$PKG:id/mRbHistory"
     private const val ID_GRID = "$PKG:id/mGridView"
     private const val ID_NAME = "$PKG:id/tvVideoName"
@@ -75,9 +84,14 @@ object UniTVSync {
     private const val MIN_STRETCH_MS = 15_000L
     /** While a channel keeps playing, its accumulated time is saved every this many ms. */
     private const val FLUSH_EVERY_MS = 15_000L
-    private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, FIND_RECORDS, READ_HISTORY, VERIFY_TITLE }
-    private data class TitleTarget(val id: String, val title: String, val isMovie: Boolean, val season: Int, val episode: Int) {
-        val episodeLine: String? get() = if (season > 0 && episode > 0) "Temporada $season · Episódio $episode" else null
+    private enum class Step { IDLE, PREPARE_TITLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, SEARCH_TITLE, VERIFY_TITLE }
+    private class TitleTarget(val item: WatchItem) {
+        val episodeLine: String? = if (!item.isMovie) "Temporada ${item.season} · Episódio ${item.episode}" else null
+        var query = item.title
+        var sentText = false
+        var submittedAt = 0L
+        var nextActionAt = 0L
+        var triedShortQuery = false
     }
 
     internal data class ChannelNotice(val id: String, val message: String, val failed: Boolean = false)
@@ -142,8 +156,6 @@ object UniTVSync {
     private var channelTarget: ChannelTarget? = null
     private var titleTarget: TitleTarget? = null
     private var unitvWindowClass: String? = null
-    private var historyReverse = false
-    private var historyPages = 0
     private var channelPicked: String? = null
     private var retriedChannelLaunch = false
     private var nextChannelScan = 0L
@@ -151,7 +163,6 @@ object UniTVSync {
     private var lastPrint = ""
     private var unchanged = 0
     private var tappedItem = false
-    private var waitingForCover = false
     private var selectedEpisode = false
     private var resumedMovie = false
     private var expectMovieResume = false
@@ -364,31 +375,51 @@ object UniTVSync {
         }
     }
 
-    fun openTitle(item: WatchItem): Boolean {
-        val service = svc ?: return false
-        val id = item.serviceId ?: return false
-        if (step != Step.IDLE) stopRequestedOpen()
-        val target = TitleTarget(id, item.title, item.isMovie, item.season, item.episode)
+    internal fun openTitle(item: WatchItem): String? {
+        val service = svc ?: return "Ative o serviço do botão Início para retomar no UniTV."
+        if (requestInProgress) return "Aguarde o UniTV terminar de abrir."
+        if (keyOf(item.title).isEmpty() || (!item.isMovie && (item.season <= 0 || item.episode <= 0))) {
+            return "O Veil não conseguiu identificar o título ou episódio para retomar."
+        }
+        val target = TitleTarget(item)
         titleTarget = target
-        historyReverse = false
-        historyPages = 0
         unitvWindowClass = null
-        step = Step.LAUNCHING
-        waitingForCover = true
+        leftFullscreen = false
         selectedEpisode = false
         resumedMovie = false
-        expectMovieResume = false
+        expectMovieResume = item.isMovie && item.progress > 0f
         detailsSeenAt = 0L
+        step = Step.PREPARE_TITLE
         val shown = service.showTitleLoading(item.title, target.episodeLine) {
-            if (titleTarget === target) launchUnitv(service).error?.let { fail(it) }
+            if (titleTarget === target) startTitleSearch(service)
         }
-        if (!shown) fail("Não foi possível preparar a retomada no UniTV.", restoreLauncher = false)
-        else handler.postDelayed({
-            if (titleTarget === target && step == Step.LAUNCHING && waitingForCover) {
+        if (!shown) {
+            stopRequestedOpen()
+            return "Não foi possível preparar a retomada no UniTV."
+        }
+        handler.postDelayed({
+            if (titleTarget === target && step == Step.PREPARE_TITLE) {
                 fail("Não foi possível preparar a retomada no UniTV.", restoreLauncher = false)
             }
-        }, 2_000L)
-        return true
+        }, 1_500L)
+        return null
+    }
+
+    private fun startTitleSearch(service: HomeButtonService) {
+        val launch = service.packageManager.getLeanbackLaunchIntentForPackage(PKG)
+            ?: service.packageManager.getLaunchIntentForPackage(PKG)
+        // Start with the normal UniTV home even if its previous task was left in Meus Registros.
+        // The app retains its data, playback positions and account.
+        val started = launch != null && runCatching {
+            service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        }.isSuccess
+        if (!started) {
+            fail("Não foi possível abrir o UniTV.", restoreLauncher = false)
+            return
+        }
+        stepAt = SystemClock.elapsedRealtime()
+        step = Step.SEARCH_TITLE
+        handler.post(stepper)
     }
 
     fun cancelOpen(): Boolean {
@@ -426,7 +457,6 @@ object UniTVSync {
     }
 
     private fun launchUnitv(service: HomeButtonService): ChannelLaunch {
-        waitingForCover = false
         step = Step.LAUNCHING
         stepAt = SystemClock.elapsedRealtime()
         channelPicked = null
@@ -480,79 +510,28 @@ object UniTVSync {
             return
         }
         when (step) {
-            Step.IDLE -> Unit
+            Step.IDLE, Step.PREPARE_TITLE -> Unit
             Step.LAUNCHING -> {
                 if (root != null) {
-                    step = if (titleTarget != null) Step.FIND_RECORDS else Step.FIND_CHANNEL
+                    step = Step.FIND_CHANNEL
                     stepAt = now
                 } else if (now - stepAt > 15_000L) fail()
             }
-            Step.FIND_RECORDS -> {
-                if (root != null && now >= nextChannelScan) {
-                    nextChannelScan = now + 900L
-                    val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
-                    when {
-                        history?.isChecked == true -> {
-                            step = Step.READ_HISTORY
-                            stepAt = now
-                        }
-                        history != null -> if (!tapNode(s, history)) clickNode(s, history)
-                        else -> {
-                            val records = findBy(root, ID_RECORDS)?.takeIf { it.isVisibleToUser }
-                            if (records != null) {
-                                if (!tapNode(s, records)) clickNode(s, records)
-                            } else if (!leftFullscreen && (unitvWindowClass == VOD_DETAILS ||
-                                        findBy(root, ID_FULLSCREEN_CHANNEL)?.isVisibleToUser == true)) {
-                                leftFullscreen = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-                            }
-                        }
-                    }
+            Step.SEARCH_TITLE -> {
+                if (now - stepAt > 18_000L) {
+                    fail("O UniTV demorou para responder à busca.")
+                } else if (root != null) {
+                    searchTitle(s, root, now)
                 }
-                if (step == Step.FIND_RECORDS && now - stepAt > 23_000L) fail()
-            }
-            Step.READ_HISTORY -> {
-                if (root != null) openHistoryItem(s, root, now)
-                if (step == Step.READ_HISTORY && now - stepAt > 65_000L) fail()
             }
             Step.VERIFY_TITLE -> {
                 val target = titleTarget ?: return
-                if (root != null) {
-                    val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
-                    val dialog = if (history == null && target.isMovie) movieResumeDialog(root) else null
-                    if (dialog != null) {
-                        if (!resumedMovie && resumeMovie(s, dialog, target)) {
-                            resumedMovie = true
-                            stepAt = now
-                            Log.i(TAG, "accepted UniTV movie resume")
-                        }
-                        if (now - stepAt > 12_000L) fail()
-                        return
-                    }
-                    val titles = collectById(root, ID_DETAIL_TITLE)
-                    if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
-                        if (detailsSeenAt == 0L) detailsSeenAt = now
-                        // The detail view arrives first. A saved-position prompt may only attach after
-                        // UniTV finishes preparing the player.
-                        if (expectMovieResume && !resumedMovie && now - detailsSeenAt < 6_000L) return
-                        if (verifyEpisode(s, root, target, now)) {
-                            Log.i(TAG, if (target.episodeLine != null) "opened requested episode" else "opened requested title")
-                            stopRequestedOpen()
-                        } else if (now - detailsSeenAt >= 3_200L) {
-                            Log.i(TAG, "opened requested title; exact episode not confirmed")
-                            stopRequestedOpen()
-                            Toast.makeText(s, "O UniTV abriu a série. Confira o episódio na lista.", Toast.LENGTH_LONG).show()
-                        }
-                        return
-                    }
-                    if (history != null && !tappedItem && now - stepAt > 1_500L) {
-                        val row = findBy(root, ID_GRID)?.let { historyRows(it).firstOrNull { row -> row.second.id == target.id } }
-                        if (row != null) {
-                            tappedItem = true
-                            clickNode(s, row.first)
-                        }
-                    }
+                if (now - stepAt > 11_000L) {
+                    fail(if (target.item.isMovie) "Não foi possível confirmar a retomada do filme no UniTV."
+                        else "Não foi possível confirmar o episódio no UniTV.")
+                } else if (root != null) {
+                    verifyTitle(s, root, target, now)
                 }
-                if (now - stepAt > 12_000L) fail()
             }
             Step.FIND_CHANNEL -> {
                 if (root != null) findChannel(s, root, now)
@@ -584,6 +563,106 @@ object UniTVSync {
         }
     }
 
+    private fun searchTitle(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
+        val target = titleTarget ?: return
+        if (now < target.nextActionAt) return
+        if (unitvWindowClass != VOD_SEARCH) {
+            findBy(root, ID_SEARCH)?.takeIf { it.isVisibleToUser }?.let { search ->
+                if (clickNode(s, search)) target.nextActionAt = now + 1_000L
+            }
+            return
+        }
+        val input = findBy(root, ID_SEARCH_INPUT)?.takeIf { it.isVisibleToUser && !it.isPassword } ?: return
+        val actual = if (input.isShowingHintText) "" else input.text?.toString().orEmpty()
+        if (keyOf(actual) != keyOf(target.query)) {
+            if (!target.sentText) {
+                val accepted = input.isEditable && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, target.query)
+                })
+                target.sentText = true
+                target.nextActionAt = now + if (accepted) 350L else 50L
+                return
+            }
+            enterSearchKeys(s, root, target, actual)
+            return
+        }
+        if (target.submittedAt == 0L) {
+            val submit = findBy(root, ID_SEARCH_SUBMIT)?.takeIf { it.isVisibleToUser } ?: return
+            if (clickNode(s, submit)) target.submittedAt = now
+            return
+        }
+        val results = findBy(root, ID_SEARCH_RESULTS)
+        val matches = results?.let { grid ->
+            collectById(grid, ID_NAME).filter { it.isVisibleToUser && matchesUniTvTitle(target.item.title, it.text?.toString()) }
+                .mapNotNull { it.parent?.takeIf { row -> row.isClickable } }
+                .filter { matchesUniTvSearchSeason(target.item, findBy(it, ID_SEARCH_TYPE)?.text?.toString()) }
+        }.orEmpty()
+        if (matches.size > 1) {
+            fail("O UniTV encontrou mais de um resultado para este título.")
+        } else if (matches.size == 1 && clickNode(s, matches.single())) {
+            step = Step.VERIFY_TITLE
+            stepAt = now
+        } else if (now - target.submittedAt > 3_800L) {
+            val shorter = keyOf(target.item.title).split(' ').take(3).joinToString(" ")
+            if (!target.triedShortQuery && keyOf(target.query) != shorter) {
+                target.triedShortQuery = true
+                target.query = shorter
+                target.submittedAt = 0L
+                target.sentText = false
+            } else {
+                fail("A busca do UniTV não encontrou este título ou temporada.")
+            }
+        }
+    }
+
+    private fun enterSearchKeys(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, actual: String) {
+        val keyboard = findBy(root, ID_SEARCH_KEYBOARD) ?: return
+        val wanted = keyOf(target.query)
+        val prefix = actual.lowercase()
+        if (!wanted.startsWith(prefix)) {
+            findBy(keyboard, ID_SEARCH_CLEAR)?.let { clickNode(s, it) }
+            return
+        }
+        // The native keyboard also works on versions that reject accessibility text replacement.
+        for (char in wanted.drop(prefix.length).take(4)) {
+            val id = when (char) {
+                ' ' -> ID_SEARCH_SPACE
+                in 'a'..'w' -> "$PKG:id/$char"
+                in 'x'..'z' -> "$PKG:id/${char.uppercaseChar()}"
+                else -> { fail("O campo de busca do UniTV não aceitou este título."); return }
+            }
+            val key = findBy(keyboard, id)?.takeIf { it.isVisibleToUser } ?: return
+            // A gesture is asynchronous. Read the field again before tapping another key.
+            if (!key.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                tapNode(s, key)
+                return
+            }
+        }
+    }
+
+    private fun verifyTitle(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long) {
+        if (unitvWindowClass != VOD_DETAILS) return
+        val item = target.item
+        val dialog = if (item.isMovie) movieResumeDialog(root) else null
+        if (dialog != null) {
+            // The search result was matched before opening. The app owns the saved playback position.
+            if (!resumedMovie && clickNode(s, dialog)) {
+                resumedMovie = true
+                Log.i(TAG, "accepted UniTV movie resume from search")
+            }
+            return
+        }
+        val title = findBy(root, ID_DETAIL_TITLE)
+        if (!matchesUniTvTitle(item.title, title?.text?.toString())) return
+        if (detailsSeenAt == 0L) detailsSeenAt = now
+        if (item.isMovie && expectMovieResume && !resumedMovie && now - detailsSeenAt < 3_000L) return
+        if (verifyEpisode(s, root, target, now)) {
+            Log.i(TAG, if (item.isMovie) "opened requested UniTV movie from search"
+                else "opened requested UniTV episode from search")
+            stopRequestedOpen()
+        }
+    }
+
     private fun movieResumeDialog(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val resume = findBy(root, ID_RESUME)?.takeIf { it.isVisibleToUser } ?: return null
         val replay = findBy(root, ID_REPLAY)?.takeIf { it.isVisibleToUser } ?: return null
@@ -591,23 +670,11 @@ object UniTVSync {
         return resume.takeIf { it.windowId == replay.windowId && it.windowId == position.windowId }
     }
 
-    private fun resumeMovie(s: HomeButtonService, resume: AccessibilityNodeInfo, target: TitleTarget): Boolean {
-        val matchingDetails = unitvWindowClass == VOD_DETAILS || s.windows
-            .asSequence()
-            .mapNotNull { it.root }
-            .filter { it.packageName?.toString() == PKG }
-            .any { window -> collectById(window, ID_DETAIL_TITLE).any {
-                matchesUniTvTitle(target.title, it.text?.toString())
-            } }
-        if (!matchingDetails) return false
-        return clickNode(s, resume)
-    }
-
     private fun verifyEpisode(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long): Boolean {
         if (target.episodeLine == null) return true
         val status = findBy(root, ID_DETAIL_UPDATE)?.text?.toString()
         val (season, _) = readUniTvEpisode(status) ?: return false
-        if (season != target.season) return false
+        if (season != target.item.season) return false
         val selection = findBy(root, ID_EPISODES) ?: return false
         val panel = Rect()
         selection.getBoundsInScreen(panel)
@@ -630,44 +697,15 @@ object UniTVSync {
         if (marker != null) {
             val row = numbered.filter { (_, bounds) -> bounds.top <= marker.centerY() && marker.centerY() < bounds.bottom }
             val centers = row.map { (number, bounds) -> number to bounds.centerX() }
-            if (episodeAtMarker(marker.centerX(), centers) == target.episode) return true
+            if (episodeAtMarker(marker.centerX(), centers) == target.item.episode) return true
         }
         if (!selectedEpisode && now - detailsSeenAt >= 700L) {
             val cell = collectById(selection, ID_DETAIL_TITLE).firstOrNull {
-                it.isVisibleToUser && it.text?.toString()?.trim()?.toIntOrNull() == target.episode && it.parent?.isClickable == true
+                it.isVisibleToUser && it.text?.toString()?.trim()?.toIntOrNull() == target.item.episode && it.parent?.isClickable == true
             }?.parent
             if (cell != null) selectedEpisode = clickNode(s, cell) || tapNode(s, cell)
         }
         return false
-    }
-
-    private fun openHistoryItem(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
-        val target = titleTarget ?: return
-        if (now < nextChannelScan) return
-        nextChannelScan = now + 650L
-        val grid = findBy(root, ID_GRID)?.takeIf { it.isVisibleToUser } ?: return
-        val rows = historyRows(grid)
-        if (rows.isEmpty()) return
-        val row = rows.firstOrNull { it.second.id == target.id }
-        if (row != null) {
-            val node = row.first
-            if (tapNode(s, node.parent ?: node) || clickNode(s, node)) {
-                expectMovieResume = target.isMovie && row.second.positionMs > 0
-                tappedItem = false
-                step = Step.VERIFY_TITLE
-                stepAt = now
-            }
-            return
-        }
-        val fingerprint = rows.joinToString("|") { it.second.id }
-        unchanged = if (lastPrint == fingerprint) unchanged + 1 else 0
-        lastPrint = fingerprint
-        if (historyPages++ >= 48) { fail(); return }
-        if (unchanged < 2 && scrollChannels(s, grid, forward = !historyReverse, forceGesture = unchanged > 0)) return
-        if (historyReverse) { fail(); return }
-        historyReverse = true
-        unchanged = 0
-        if (!scrollChannels(s, grid, forward = false, forceGesture = false)) fail()
     }
 
     private fun findChannel(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
@@ -770,16 +808,15 @@ object UniTVSync {
         channelPicked = null
         channelNotice = null
         titleTarget = null
-        waitingForCover = false
         if (!keepTitleCover) svc?.hideTitleLoading()
         step = Step.IDLE
         handler.removeCallbacks(stepper)
     }
 
     private fun fail(
-        message: String = if (titleTarget != null) "Não foi possível localizar este título no UniTV."
+        message: String = if (titleTarget != null) "Não foi possível retomar no UniTV."
             else "Não foi possível sintonizar o canal no UniTV.",
-        restoreLauncher: Boolean = foreground,
+        restoreLauncher: Boolean = foreground || step == Step.SEARCH_TITLE || step == Step.VERIFY_TITLE,
     ) {
         val service = svc
         val hasTitle = titleTarget != null
@@ -799,13 +836,11 @@ object UniTVSync {
         }
     }
 
-    private fun rowsIn(root: AccessibilityNodeInfo): List<LocalItem> = historyRows(root).map { it.second }
-
-    private fun historyRows(root: AccessibilityNodeInfo): List<Pair<AccessibilityNodeInfo, LocalItem>> =
+    private fun rowsIn(root: AccessibilityNodeInfo): List<LocalItem> =
         collectById(root, ID_NAME).filter { it.isVisibleToUser }.mapNotNull { node ->
             val name = node.text?.toString() ?: return@mapNotNull null
             val update = node.parent?.let { cell -> findBy(cell, ID_UPDATE)?.text?.toString() }
-            parseHistory(name, update)?.let { node to it }
+            parseHistory(name, update)
         }
 
     /**
@@ -914,8 +949,18 @@ internal fun shortcutFailureToast(hasActiveState: Boolean, hasContext: Boolean):
     else -> ShortcutFailureToast.NONE
 }
 
-/** A detail screen confirms a shortcut only when its visible title matches the selected history item. */
+/** Match a selected title against the search result or the detail screen. */
 internal fun matchesUniTvTitle(requested: String, shown: String?): Boolean {
     val key = keyOf(requested)
     return key.isNotEmpty() && key == keyOf(shown.orEmpty())
+}
+
+
+private val searchSeason = Regex("""^(?:Temp(?:orada)?\.?|T)\s*(\d+)$""", RegexOption.IGNORE_CASE)
+
+internal fun matchesUniTvSearchSeason(item: WatchItem, status: String?): Boolean {
+    if (item.isMovie) return status.isNullOrBlank()
+    val season = readUniTvEpisode(status)?.first ?: searchSeason.matchEntire(status.orEmpty().trim())
+        ?.groupValues?.get(1)?.toIntOrNull()
+    return item.season > 0 && season == item.season
 }

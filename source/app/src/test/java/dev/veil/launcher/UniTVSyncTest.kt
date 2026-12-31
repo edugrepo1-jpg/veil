@@ -55,6 +55,18 @@ class UniTVSyncTest {
         assertFalse(matchesUniTvProgram(series, "Ação", "2", null))
     }
 
+    @Test fun searchResultsDistinguishMoviesAndSeasonsWithTheSameTitle() {
+        val movie = WatchItem(isMovie = true, title = "Mistério", traktId = null, imdb = null, tmdb = null)
+        val season = movie.copy(isMovie = false, season = 2, episode = 5)
+
+        assertTrue(matchesUniTvSearchSeason(movie, null))
+        assertFalse(matchesUniTvSearchSeason(movie, "Temp.2"))
+        assertTrue(matchesUniTvSearchSeason(season, "Temp.2"))
+        assertTrue(matchesUniTvSearchSeason(season, "S2 - E8"))
+        assertFalse(matchesUniTvSearchSeason(season, "S1 - E5"))
+        assertFalse(matchesUniTvSearchSeason(season, null))
+    }
+
     @Test fun keyOfAndAsciiStripAccentsAndPunctuation() {
         assertEquals("solo leveling", keyOf("Solo Leveling"))
         assertEquals("globo news hd", keyOf("GL\u00d3B\u00d4 NEWS HD"))
