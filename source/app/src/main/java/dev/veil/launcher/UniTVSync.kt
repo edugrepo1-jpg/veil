@@ -567,22 +567,20 @@ object UniTVSync {
         val (season, _) = readUniTvEpisode(status) ?: return false
         if (season != target.season) return false
         val selection = findBy(root, ID_EPISODES)?.takeIf { it.isVisibleToUser } ?: return false
-        val playing = findBy(selection, ID_PLAYING)?.takeIf { it.isVisibleToUser }?.parent
+        val numbered = collectById(selection, ID_DETAIL_TITLE).mapNotNull { node ->
+            val number = node.text?.toString()?.trim()?.toIntOrNull() ?: return@mapNotNull null
+            if (!node.isVisibleToUser) return@mapNotNull null
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            number to bounds
+        }
+        val playing = collectById(selection, ID_PLAYING).filter { it.isVisibleToUser }.singleOrNull()
         if (playing != null) {
-            // The active cell hides its number. Its siblings retain theirs, so verify the marker's position
-            // against a visible numbered neighbor instead of interpreting the detail header as playback.
-            val group = playing.parent
-            if (group != null) {
-                val activeIndex = (0 until group.childCount).firstOrNull { group.getChild(it) == playing }
-                if (activeIndex != null) {
-                    val numbered = (0 until group.childCount).mapNotNull { i ->
-                        val child = group.getChild(i) ?: return@mapNotNull null
-                        val number = findBy(child, ID_DETAIL_TITLE)?.text?.toString()?.trim()?.toIntOrNull()
-                        number?.let { i to it }
-                    }
-                    if (episodeAt(activeIndex, numbered) == target.episode) return true
-                }
-            }
+            val marker = Rect()
+            playing.getBoundsInScreen(marker)
+            val row = numbered.filter { (_, bounds) -> bounds.top <= marker.centerY() && marker.centerY() < bounds.bottom }
+            val centers = row.map { (number, bounds) -> number to bounds.centerX() }
+            if (episodeAtMarker(marker.centerX(), centers) == target.episode) return true
         }
         if (!selectedEpisode && now - stepAt > 1_200L) {
             val cell = collectById(selection, ID_DETAIL_TITLE).firstOrNull {

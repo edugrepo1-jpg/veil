@@ -29,7 +29,7 @@ class UniTVGuideTest {
     @Test fun selectedEpisodeNeedsConsistentNumbersAroundItsPlaybackMarker() {
         assertEquals(1 to 11, readUniTvEpisode("S1\u00a0-\u00a0E11"))
         assertNull(readUniTvEpisode("Episódio desconhecido"))
-        assertEquals(11, episodeAt(10, listOf(8 to 9, 9 to 10)))
-        assertNull(episodeAt(10, listOf(8 to 9, 9 to 12)))
+        assertEquals(11, episodeAtMarker(1755, listOf(9 to 1435, 10 to 1595)))
+        assertNull(episodeAtMarker(1755, listOf(9 to 1435, 10 to 1595, 11 to 1700)))
     }
 }

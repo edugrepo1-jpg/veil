@@ -23,6 +23,18 @@ internal fun readUniTvEpisode(status: String?): Pair<Int, Int>? {
     return (season to episode).takeIf { season > 0 && episode > 0 }
 }
 
-internal fun episodeAt(activeIndex: Int, numbers: List<Pair<Int, Int>>): Int? =
-    numbers.map { (index, number) -> number + activeIndex - index }.distinct()
-        .singleOrNull()?.takeIf { it > 0 }
+internal fun episodeAtMarker(marker: Int, numberedCenters: List<Pair<Int, Int>>): Int? {
+    val ordered = numberedCenters.distinct().sortedBy { it.first }
+    val steps = ordered.zipWithNext().mapNotNull { (left, right) ->
+        val spacing = (right.second - left.second).toDouble() / (right.first - left.first)
+        spacing.takeIf { it >= 4.0 && it.isFinite() }
+    }.sorted()
+    if (steps.isEmpty()) return null
+    val step = steps[steps.size / 2]
+    val possible = ordered.mapNotNull { (number, center) ->
+        val distance = (marker - center) / step
+        val slots = kotlin.math.round(distance).toInt()
+        (number + slots).takeIf { kotlin.math.abs(distance - slots) < 0.22 }
+    }.distinct()
+    return possible.singleOrNull()?.takeIf { it > 0 }
+}
