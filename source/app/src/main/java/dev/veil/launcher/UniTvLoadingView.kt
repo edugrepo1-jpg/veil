@@ -1,5 +1,6 @@
 package dev.veil.launcher
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -7,46 +8,34 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.os.SystemClock
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.View
 import kotlin.math.min
 
-/** Covers only the handoff to UniTV, while the accessibility service finds the requested content. */
+/** Draws the supplied 1280 × 720 skeleton without the design export's browser runtime. */
 internal class UniTvLoadingView(
     context: Context,
-    private val title: String,
-    private val episode: String?,
+    title: String,
+    episode: String?,
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF4F5F8.toInt()
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-    }
-    private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFB4BCC9.toInt()
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
-    private val shapes = Path()
-    private val player = Path()
-    private val motion = Matrix()
-    private var backdrop: LinearGradient? = null
-    private var sweep: LinearGradient? = null
-    private var titleLayout: StaticLayout? = null
-    private var scale = 1f
-    private var left = 0f
-    private var top = 0f
-    private val shimmerWidth = 285f
+    private val shimmerMask = Path()
+    private val matrix = Matrix()
+    private val shimmer = LinearGradient(
+        0f, 0f, 300f, 0f,
+        intArrayOf(0x007F789C, 0x457F789C, 0x007F789C),
+        null, Shader.TileMode.CLAMP,
+    )
+    private val animate = ValueAnimator.areAnimatorsEnabled()
+    private val shapes = mutableListOf<Shape>()
     private var startedAt = 0L
-    private val animate = android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    private data class Shape(val path: Path, val color: Int)
 
     init {
         contentDescription = listOfNotNull("Abrindo no UniTV", title, episode).joinToString(". ")
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        configureArtboard()
     }
 
     override fun onAttachedToWindow() {
@@ -54,88 +43,145 @@ internal class UniTvLoadingView(
         startedAt = SystemClock.uptimeMillis()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w == 0 || h == 0) return
-        scale = min(w / 960f, h / 540f)
-        left = (w - 960f * scale) / 2f
-        top = (h - 540f * scale) / 2f
-        backdrop = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(),
-            intArrayOf(0xFF1D2839.toInt(), 0xFF171E2B.toInt(), 0xFF11151C.toInt()),
-            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
-
-        titlePaint.textSize = 36f
-        titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, 424)
-            .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(2)
-            .setIncludePad(false).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
-
-        player.rewind()
-        player.addRoundRect(528f, 52f, 912f, 268f, 20f, 20f, Path.Direction.CW)
-        shapes.rewind()
-        val metadata = 102f + (titleLayout?.height ?: 44) + if (episode != null) 38f else 18f
-        skeleton(48f, metadata, 104f, 14f, 7f)
-        skeleton(162f, metadata, 75f, 14f, 7f)
-        skeleton(48f, metadata + 34f, 411f, 7f, 4f)
-        skeleton(48f, metadata + 52f, 376f, 7f, 4f)
-        skeleton(48f, metadata + 70f, 277f, 7f, 4f)
-
-        shapes.addCircle(720f, 160f, 30f, Path.Direction.CW)
-        skeleton(552f, 242f, 336f, 4f, 2f)
-        repeat(5) { index ->
-            skeleton(48f + index * 150f, 305f, 130f, 35f, 17.5f)
-        }
-        skeleton(48f, 379f, 104f, 11f, 5.5f)
-        if (episode != null) {
-            repeat(9) { index -> skeleton(48f + index * 85f, 410f, 68f, 34f, 12f) }
-        } else {
-            repeat(5) { index -> skeleton(48f + index * 156f, 410f, 138f, 77f, 13f) }
-        }
-        sweep = LinearGradient(0f, 0f, shimmerWidth, 0f,
-            intArrayOf(0x0085A3D0, 0x4185A3D0, 0x0085A3D0), null, Shader.TileMode.CLAMP)
-    }
-
-    private fun skeleton(x: Float, y: Float, width: Float, height: Float, radius: Float) {
-        shapes.addRoundRect(x, y, x + width, y + height, radius, radius, Path.Direction.CW)
-    }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        paint.shader = backdrop
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = null
-
+        canvas.drawColor(BACKGROUND)
+        val scale = min(width / ARTBOARD_WIDTH, height / ARTBOARD_HEIGHT)
         canvas.save()
-        canvas.translate(left, top)
+        canvas.translate((width - ARTBOARD_WIDTH * scale) / 2f, (height - ARTBOARD_HEIGHT * scale) / 2f)
         canvas.scale(scale, scale)
-        paint.color = 0xFF232D3C.toInt()
-        canvas.drawPath(player, paint)
-        paint.color = 0xFF303A4B.toInt()
-        canvas.drawPath(shapes, paint)
-        val gradient = sweep
-        if (animate && gradient != null) {
-            val elapsed = (SystemClock.uptimeMillis() - startedAt) % 1_900L
-            motion.setTranslate((960f + shimmerWidth) * elapsed / 1_900f - shimmerWidth, 0f)
-            gradient.setLocalMatrix(motion)
-            paint.shader = gradient
-            canvas.drawPath(shapes, paint)
+        for (shape in shapes) {
+            paint.color = shape.color
+            canvas.drawPath(shape.path, paint)
+        }
+        if (animate) {
+            val progress = ((SystemClock.uptimeMillis() - startedAt) % 2_150L) / 2_150f
+            matrix.setTranslate(-300f + 1_580f * progress, 0f)
+            shimmer.setLocalMatrix(matrix)
+            paint.color = android.graphics.Color.WHITE
+            paint.shader = shimmer
+            canvas.drawPath(shimmerMask, paint)
             paint.shader = null
         }
-
-        captionPaint.textSize = 13f
-        captionPaint.color = 0xFFD9FF6B.toInt()
-        canvas.drawText("ABRINDO NO UNITV", 48f, 78f, captionPaint)
-        titleLayout?.let { layout ->
-            canvas.save()
-            canvas.translate(46f, 102f)
-            layout.draw(canvas)
-            canvas.restore()
-            episode?.let {
-                captionPaint.textSize = 15f
-                captionPaint.color = 0xFFB4BCC9.toInt()
-                canvas.drawText(it, 48f, 102f + layout.height + 23f, captionPaint)
-            }
-        }
         canvas.restore()
-        if (animate && isAttachedToWindow) postInvalidateDelayed(42)
+        if (animate && isAttachedToWindow && isShown) postInvalidateDelayed(42L)
+    }
+
+    private fun configureArtboard() {
+        val placeholderColor = PLACEHOLDER
+        val subtleColor = SUBTLE
+        val accentColor = ACCENT
+        // Title and details
+        block(56, 42, 446, 25, 4, placeholderColor)
+        block(56, 81, 62, 25, 4, placeholderColor)
+        block(553, 91, 32, 17, 4, placeholderColor)
+        block(56, 130, 504, 15, 4, subtleColor)
+        block(56, 163, 58, 14, 4, subtleColor)
+        block(56, 194, 74, 14, 4, subtleColor)
+        block(132, 191, 68, 26, 13, null, placeholderColor, 2)
+        block(206, 191, 92, 26, 13, null, placeholderColor, 2)
+        block(56, 232, 72, 14, 4, placeholderColor)
+        block(143, 232, 265, 14, 4, subtleColor)
+        block(56, 265, 66, 14, 4, placeholderColor)
+        block(135, 265, 440, 14, 4, subtleColor)
+        block(56, 299, 74, 14, 4, placeholderColor)
+        block(151, 299, 406, 14, 4, subtleColor)
+        block(56, 321, 463, 14, 4, subtleColor)
+        block(545, 321, 39, 14, 4, placeholderColor)
+
+        // Player preview
+        block(712, 34, 511, 283, 2, subtleColor, accentColor, 2)
+        triangle(955, 160, 981, 177, 955, 194)
+
+        // Player actions
+        block(57, 356, 185, 46, 3, placeholderColor)
+        block(91, 366, 30, 28, 4, accentColor)
+        block(131, 372, 79, 15, 4, accentColor)
+        block(262, 356, 182, 46, 3, placeholderColor)
+        block(292, 366, 34, 28, 4, accentColor)
+        block(340, 372, 53, 15, 4, accentColor)
+        block(464, 356, 181, 46, 3, placeholderColor)
+        block(495, 366, 30, 28, 14, accentColor)
+        block(538, 372, 80, 15, 4, accentColor)
+        block(665, 357, 182, 46, 3, placeholderColor)
+        block(697, 366, 30, 28, 14, accentColor)
+        block(733, 372, 63, 15, 4, accentColor)
+
+        // Episode selector
+        block(57, 429, 188, 39, 2, null, placeholderColor, 2)
+        block(72, 441, 111, 15, 4, placeholderColor)
+        triangle(218, 444, 232, 444, 225, 454)
+        block(307, 443, 27, 14, 4, placeholderColor)
+        block(57, 501, 102, 48, 3, placeholderColor)
+        block(165, 501, 101, 48, 3, placeholderColor)
+        block(208, 515, 15, 21, 3, accentColor)
+        block(272, 501, 101, 48, 3, placeholderColor)
+        block(315, 515, 15, 21, 3, accentColor)
+        block(378, 501, 101, 48, 3, placeholderColor)
+        block(421, 515, 15, 21, 3, accentColor)
+        block(483, 501, 101, 48, 3, placeholderColor)
+        block(526, 515, 15, 21, 3, accentColor)
+        block(589, 501, 101, 48, 3, placeholderColor)
+        block(632, 515, 15, 21, 3, accentColor)
+        triangle(99, 515, 117, 526, 99, 537)
+
+        // Related titles
+        block(64, 596, 283, 18, 4, placeholderColor)
+        block(58, 635, 139, 85, 3, subtleColor)
+        block(227, 635, 136, 85, 3, subtleColor)
+        block(393, 635, 136, 85, 3, subtleColor)
+        block(558, 635, 136, 85, 3, subtleColor)
+        block(723, 635, 136, 85, 3, subtleColor)
+        block(889, 635, 137, 85, 3, subtleColor)
+        block(1055, 635, 138, 85, 3, subtleColor)
+        block(1222, 635, 58, 85, 3, subtleColor)
+    }
+
+    private fun block(
+        x: Int, y: Int, width: Int, height: Int, radius: Int,
+        fill: Int?, border: Int? = null, thickness: Int = 0,
+    ) {
+        val outer = rounded(x, y, width, height, radius)
+        if (border == null) {
+            addShape(outer, checkNotNull(fill))
+            return
+        }
+        val inner = rounded(
+            x + thickness, y + thickness, width - thickness * 2, height - thickness * 2,
+            (radius - thickness).coerceAtLeast(0),
+        )
+        outer.fillType = Path.FillType.EVEN_ODD
+        outer.addPath(inner)
+        addShape(outer, border)
+        if (fill != null) addShape(inner, fill)
+    }
+
+    private fun rounded(x: Int, y: Int, width: Int, height: Int, radius: Int) = Path().apply {
+        val r = min(radius.toFloat(), min(width, height) / 2f)
+        addRoundRect(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), r, r, Path.Direction.CW)
+    }
+
+    private fun triangle(x1: Int, y1: Int, x2: Int, y2: Int, x3: Int, y3: Int) {
+        val path = Path().apply {
+            moveTo(x1.toFloat(), y1.toFloat())
+            lineTo(x2.toFloat(), y2.toFloat())
+            lineTo(x3.toFloat(), y3.toFloat())
+            close()
+        }
+        addShape(path, ACCENT)
+    }
+
+    private fun addShape(path: Path, color: Int) {
+        shapes.add(Shape(path, color))
+        shimmerMask.op(path, Path.Op.UNION)
+    }
+
+    private companion object {
+        const val ARTBOARD_WIDTH = 1_280f
+        const val ARTBOARD_HEIGHT = 720f
+        val BACKGROUND = 0xFF1B1923.toInt()
+        val PLACEHOLDER = 0xFF454254.toInt()
+        val SUBTLE = 0xFF302E3B.toInt()
+        val ACCENT = 0xFF5C586C.toInt()
     }
 }
