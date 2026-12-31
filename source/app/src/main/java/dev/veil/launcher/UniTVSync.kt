@@ -82,11 +82,12 @@ object UniTVSync {
     private const val RECENTS = "recents"
     private const val POLL_MS = 1_500L
     private const val STEP_MS = 350L
+    private const val TITLE_STEP_MS = 180L
     /** A channel has to stay on this long in one go to count as watched. */
     private const val MIN_STRETCH_MS = 15_000L
     /** While a channel keeps playing, its accumulated time is saved every this many ms. */
     private const val FLUSH_EVERY_MS = 15_000L
-    private enum class Step { IDLE, PREPARE_TITLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, SEARCH_TITLE, VERIFY_TITLE }
+    private enum class Step { IDLE, PREPARE_TITLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, OPEN_TITLE_SEARCH, SEARCH_TITLE, VERIFY_TITLE }
     private class TitleTarget(val item: WatchItem) {
         val episodeLine: String? = if (!item.isMovie) "Temporada ${item.season} · Episódio ${item.episode}" else null
         var query = item.title
@@ -479,7 +480,7 @@ object UniTVSync {
             return
         }
         stepAt = SystemClock.elapsedRealtime()
-        step = Step.SEARCH_TITLE
+        step = Step.OPEN_TITLE_SEARCH
         handler.post(stepper)
     }
 
@@ -550,7 +551,7 @@ object UniTVSync {
         override fun run() {
             if (step == Step.IDLE) return
             val s = svc ?: return
-            handler.postDelayed(this, STEP_MS)
+            handler.postDelayed(this, if (titleTarget != null) TITLE_STEP_MS else STEP_MS)
             runCatching { advance(s) }.onFailure { Log.w(TAG, "step $step failed", it); fail() }
         }
     }
@@ -578,8 +579,24 @@ object UniTVSync {
                     stepAt = now
                 } else if (now - stepAt > 15_000L) fail()
             }
+            Step.OPEN_TITLE_SEARCH -> {
+                val target = titleTarget ?: return
+                if (root != null && unitvWindowClass == VOD_SEARCH) {
+                    step = Step.SEARCH_TITLE
+                    stepAt = now
+                    target.nextActionAt = now
+                    Log.i(TAG, "opened native UniTV catalog search")
+                    searchTitle(s, root, now)
+                } else if (now - stepAt > 26_000L) {
+                    fail("O UniTV demorou para abrir a busca.")
+                } else if (root != null && now >= target.nextActionAt) {
+                    findBy(root, ID_SEARCH)?.takeIf { it.isVisibleToUser }?.let { search ->
+                        if (clickNode(s, search)) target.nextActionAt = now + 1_000L
+                    }
+                }
+            }
             Step.SEARCH_TITLE -> {
-                if (now - stepAt > 18_000L) {
+                if (now - stepAt > 13_000L) {
                     fail("O UniTV demorou para responder à busca.")
                 } else if (root != null) {
                     searchTitle(s, root, now)
@@ -627,14 +644,11 @@ object UniTVSync {
     private fun searchTitle(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
         val target = titleTarget ?: return
         if (now < target.nextActionAt) return
-        if (unitvWindowClass != VOD_SEARCH) {
-            findBy(root, ID_SEARCH)?.takeIf { it.isVisibleToUser }?.let { search ->
-                if (clickNode(s, search)) target.nextActionAt = now + 1_000L
-            }
-            return
-        }
+        if (unitvWindowClass != VOD_SEARCH) return
         val input = findBy(root, ID_SEARCH_INPUT)?.takeIf { it.isVisibleToUser && !it.isPassword } ?: return
-        val actual = if (input.isShowingHintText) "" else input.text?.toString().orEmpty()
+        val shownText = input.text?.toString().orEmpty()
+        val actual = if (input.isShowingHintText || shownText == input.hintText?.toString() ||
+            shownText == "Pesquise filmes, séries ou diretores.") "" else shownText
         if (keyOf(actual) != keyOf(target.query)) {
             if (!target.sentText) {
                 val accepted = input.isEditable && input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
@@ -649,7 +663,10 @@ object UniTVSync {
         }
         if (target.submittedAt == 0L) {
             val submit = findBy(root, ID_SEARCH_SUBMIT)?.takeIf { it.isVisibleToUser } ?: return
-            if (clickNode(s, submit)) target.submittedAt = now
+            if (clickNode(s, submit)) {
+                target.submittedAt = now
+                Log.i(TAG, "submitted native UniTV catalog search")
+            }
             return
         }
         val results = findBy(root, ID_SEARCH_RESULTS)
@@ -663,6 +680,7 @@ object UniTVSync {
         } else if (matches.size == 1 && clickNode(s, matches.single())) {
             step = Step.VERIFY_TITLE
             stepAt = now
+            Log.i(TAG, "selected matching UniTV catalog result")
         } else if (now - target.submittedAt > 3_800L) {
             val shorter = keyOf(target.item.title).split(' ').take(3).joinToString(" ")
             if (!target.triedShortQuery && keyOf(target.query) != shorter) {
@@ -873,7 +891,7 @@ object UniTVSync {
     private fun fail(
         message: String = if (titleTarget != null) "Não foi possível retomar no UniTV."
             else "Não foi possível sintonizar o canal no UniTV.",
-        restoreLauncher: Boolean = foreground || step == Step.SEARCH_TITLE || step == Step.VERIFY_TITLE,
+        restoreLauncher: Boolean = foreground || (titleTarget != null && step != Step.PREPARE_TITLE),
     ) {
         val service = svc
         val hasTitle = titleTarget != null
