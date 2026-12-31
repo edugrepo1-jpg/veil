@@ -6,13 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.FrameLayout
 import androidx.core.view.doOnPreDraw
-import android.widget.TextView
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -73,24 +69,13 @@ class HomeButtonService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private var titleOverlay: FrameLayout? = null
+    private var titleOverlay: UniTvLoadingView? = null
     private var swallowedBack = false
 
     internal fun showTitleLoading(title: String, episode: String?, onDrawn: () -> Unit): Boolean {
         hideTitleLoading()
         val manager = getSystemService(WindowManager::class.java) ?: return false
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(0xFF15171C.toInt())
-            addView(TextView(this@HomeButtonService).apply {
-                text = listOfNotNull("Abrindo no UniTV…", title, episode).joinToString("\n")
-                textSize = 20f
-                gravity = Gravity.CENTER
-                maxLines = 3
-                setTextColor(Color.WHITE)
-            }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
-            ))
-        }
+        val overlay = UniTvLoadingView(this, title, episode)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,

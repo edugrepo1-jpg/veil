@@ -150,6 +150,7 @@ object UniTVSync {
     private var tappedItem = false
     private var waitingForCover = false
     private var selectedEpisode = false
+    private var detailsSeenAt = 0L
     private var leftFullscreen = false
 
     fun attach(service: HomeButtonService) {
@@ -370,6 +371,7 @@ object UniTVSync {
         step = Step.LAUNCHING
         waitingForCover = true
         selectedEpisode = false
+        detailsSeenAt = 0L
         val shown = service.showTitleLoading(item.title, target.episodeLine) {
             if (titleTarget === target) launchUnitv(service).error?.let { fail(it) }
         }
@@ -511,10 +513,11 @@ object UniTVSync {
                     val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
                     val titles = collectById(root, ID_DETAIL_TITLE)
                     if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
+                        if (detailsSeenAt == 0L) detailsSeenAt = now
                         if (verifyEpisode(s, root, target, now)) {
                             Log.i(TAG, if (target.episodeLine != null) "opened requested episode" else "opened requested title")
                             stopRequestedOpen()
-                        } else if (now - stepAt > 9_000L) {
+                        } else if (now - detailsSeenAt >= 3_200L) {
                             Log.i(TAG, "opened requested title; exact episode not confirmed")
                             stopRequestedOpen()
                             Toast.makeText(s, "O UniTV abriu a série. Confira o episódio na lista.", Toast.LENGTH_LONG).show()
@@ -582,7 +585,7 @@ object UniTVSync {
             val centers = row.map { (number, bounds) -> number to bounds.centerX() }
             if (episodeAtMarker(marker.centerX(), centers) == target.episode) return true
         }
-        if (!selectedEpisode && now - stepAt > 1_200L) {
+        if (!selectedEpisode && now - detailsSeenAt >= 700L) {
             val cell = collectById(selection, ID_DETAIL_TITLE).firstOrNull {
                 it.isVisibleToUser && it.text?.toString()?.trim()?.toIntOrNull() == target.episode && it.parent?.isClickable == true
             }?.parent
@@ -594,7 +597,7 @@ object UniTVSync {
     private fun openHistoryItem(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
         val target = titleTarget ?: return
         if (now < nextChannelScan) return
-        nextChannelScan = now + 950L
+        nextChannelScan = now + 650L
         val grid = findBy(root, ID_GRID)?.takeIf { it.isVisibleToUser } ?: return
         val rows = historyRows(grid)
         if (rows.isEmpty()) return

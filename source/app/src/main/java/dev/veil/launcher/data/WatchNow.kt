@@ -200,7 +200,7 @@ object WatchNow {
 
     /** A title's detail plus where to watch it. */
     @Immutable
-    data class Detail(val title: Title, val availability: Availability = Availability())
+    data class Detail(val title: Title, val availability: Availability = Availability(), val offersKnown: Boolean = true)
 
     /** One provider entry exactly as TMDB lists it, before grouping/dedupe/ordering. */
     internal data class Offer(
@@ -1242,7 +1242,7 @@ object WatchNow {
     }
 
     private fun view(e: DetailEntry, installed: Set<String>) =
-        Detail(e.title, e.offers?.let { organize(it, installed) } ?: Availability())
+        Detail(e.title, e.offers?.let { organize(it, installed) } ?: Availability(), offersKnown = e.offers != null)
 
     private fun loadOffers(key: String, type: String, id: Int, force: Boolean): Offers? {
         val now = System.currentTimeMillis()

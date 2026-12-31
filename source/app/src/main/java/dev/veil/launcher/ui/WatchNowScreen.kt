@@ -235,9 +235,9 @@ fun WatchNowScreen(state: LauncherState) {
             null
         }
         details[t.key] = when {
-            fresh != null -> DetailUi(fresh)
+            fresh != null -> DetailUi(fresh, failed = !fresh.offersKnown)
             cached == null -> DetailUi(null, loading = false, failed = true)
-            else -> DetailUi(cached, loading = false, failed = false)
+            else -> DetailUi(cached, failed = !cached.offersKnown)
         }
     }
 
@@ -247,7 +247,7 @@ fun WatchNowScreen(state: LauncherState) {
         val genres = selectedNow?.genres.orEmpty().ifEmpty { title.genres }
         if (genres == title.genres) title else title.copy(genreNames = genres)
     } ?: selectedNow
-    val availability = ui?.detail?.availability
+    val availability = ui?.detail?.takeIf { it.offersKnown }?.availability
     val backdropUrl = shown?.backdrop(1280)
 
     // TMDB badge colour: read from the focused title's backdrop when "Colours from artwork" is on (the same
@@ -426,7 +426,7 @@ private fun Panel(
         }
         // Center the label over the provider row, allowing the words to extend past a single pill.
         // The row itself keeps its approved pill sizes and scrolls when providers exceed the panel width.
-        val availability = ui?.detail?.availability
+        val availability = ui?.detail?.takeIf { it.offersKnown }?.availability
         val providers = remember(availability) {
             availability?.let { providerPillOrder(it.providers) }.orEmpty()
         }
@@ -513,7 +513,7 @@ private fun ProviderArea(
     firstAction: FocusRequester,
     onBackToPoster: (() -> Boolean)?,
 ) {
-    val availability = ui?.detail?.availability
+    val availability = ui?.detail?.takeIf { it.offersKnown }?.availability
     val providers = remember(availability) { availability?.let { providerPillOrder(it.providers) }.orEmpty() }
     // Down from a provider pill returns to the poster in front.
     val downToPoster = if (onBackToPoster != null) Modifier.onPreviewKeyEvent { e ->
