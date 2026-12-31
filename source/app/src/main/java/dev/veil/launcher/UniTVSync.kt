@@ -62,6 +62,9 @@ object UniTVSync {
     private const val ID_PLAYER_HOURS = "$PKG:id/mChannelTime"
 
     private const val ID_DETAIL_TITLE = "$PKG:id/mTextTitle"
+    private const val ID_RESUME = "$PKG:id/mBtnContinue"
+    private const val ID_REPLAY = "$PKG:id/mBtnReplay"
+    private const val ID_RESUME_POSITION = "$PKG:id/mTvPlayPositon"
 
     private const val PREFS = "veil_unitv"
     private const val LIVE_PREFS = "veil_live"
@@ -73,7 +76,7 @@ object UniTVSync {
     /** While a channel keeps playing, its accumulated time is saved every this many ms. */
     private const val FLUSH_EVERY_MS = 15_000L
     private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, FIND_RECORDS, READ_HISTORY, VERIFY_TITLE }
-    private data class TitleTarget(val id: String, val title: String, val season: Int, val episode: Int) {
+    private data class TitleTarget(val id: String, val title: String, val isMovie: Boolean, val season: Int, val episode: Int) {
         val episodeLine: String? get() = if (season > 0 && episode > 0) "Temporada $season · Episódio $episode" else null
     }
 
@@ -150,6 +153,7 @@ object UniTVSync {
     private var tappedItem = false
     private var waitingForCover = false
     private var selectedEpisode = false
+    private var resumedMovie = false
     private var detailsSeenAt = 0L
     private var leftFullscreen = false
 
@@ -363,7 +367,7 @@ object UniTVSync {
         val service = svc ?: return false
         val id = item.serviceId ?: return false
         if (step != Step.IDLE) stopRequestedOpen()
-        val target = TitleTarget(id, item.title, item.season, item.episode)
+        val target = TitleTarget(id, item.title, item.isMovie, item.season, item.episode)
         titleTarget = target
         historyReverse = false
         historyPages = 0
@@ -371,6 +375,7 @@ object UniTVSync {
         step = Step.LAUNCHING
         waitingForCover = true
         selectedEpisode = false
+        resumedMovie = false
         detailsSeenAt = 0L
         val shown = service.showTitleLoading(item.title, target.episodeLine) {
             if (titleTarget === target) launchUnitv(service).error?.let { fail(it) }
@@ -511,6 +516,11 @@ object UniTVSync {
                 val target = titleTarget ?: return
                 if (root != null) {
                     val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
+                    if (history == null && target.isMovie && !resumedMovie && resumeMovie(s, root, target)) {
+                        resumedMovie = true
+                        stepAt = now
+                        return
+                    }
                     val titles = collectById(root, ID_DETAIL_TITLE)
                     if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
                         if (detailsSeenAt == 0L) detailsSeenAt = now
@@ -562,6 +572,22 @@ object UniTVSync {
                 if (now - stepAt > 15_000L) fail()
             }
         }
+    }
+
+    private fun resumeMovie(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget): Boolean {
+        val resume = findBy(root, ID_RESUME)?.takeIf { it.isVisibleToUser } ?: return false
+        val replay = findBy(root, ID_REPLAY)?.takeIf { it.isVisibleToUser } ?: return false
+        val position = findBy(root, ID_RESUME_POSITION)?.takeIf { it.isVisibleToUser } ?: return false
+        if (resume.windowId != replay.windowId || resume.windowId != position.windowId) return false
+        val matchingDetails = unitvWindowClass == VOD_DETAILS || s.windows
+            .asSequence()
+            .mapNotNull { it.root }
+            .filter { it.packageName?.toString() == PKG }
+            .any { window -> collectById(window, ID_DETAIL_TITLE).any {
+                matchesUniTvTitle(target.title, it.text?.toString())
+            } }
+        if (!matchingDetails) return false
+        return clickNode(s, resume)
     }
 
     private fun verifyEpisode(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long): Boolean {
