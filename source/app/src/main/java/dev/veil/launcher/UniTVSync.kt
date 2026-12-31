@@ -60,6 +60,8 @@ object UniTVSync {
     private const val ID_UPDATE = "$PKG:id/tvUpdateNum"
     private const val ID_DETAIL_UPDATE = "$PKG:id/mTextUpdate"
     private const val ID_EPISODES = "$PKG:id/mSelectionView"
+    private const val ID_VOD_PLAYER = "$PKG:id/mPlayerWindow"
+    private const val ID_VOD_PREVIEW = "$PKG:id/bannerContainer"
     private const val ID_PLAYING = "$PKG:id/mImgPlaying"
     private const val ID_GUIDE = "$PKG:id/live_epg_panel"
     private const val ID_GUIDE_DAY = "$PKG:id/mTvDate"
@@ -156,6 +158,14 @@ object UniTVSync {
     private var channelTarget: ChannelTarget? = null
     private var titleTarget: TitleTarget? = null
     private var unitvWindowClass: String? = null
+    private data class ViewedTitle(
+        val id: String,
+        val episode: Int,
+        val startedAt: Long,
+        var saved: Boolean = false,
+    )
+
+    private var viewedTitle: ViewedTitle? = null
     private var channelPicked: String? = null
     private var retriedChannelLaunch = false
     private var nextChannelScan = 0L
@@ -213,6 +223,7 @@ object UniTVSync {
             lastHistoryPage = emptyList()
             handler.post(poll)
         } else {
+            viewedTitle = null
             commitChannel()
         }
     }
@@ -235,6 +246,11 @@ object UniTVSync {
                 val name = currentChannel(root)
                 rememberProgrammes(root, name)
                 if (step == Step.IDLE && name != null) trackChannel(name) else commitChannel()
+                if (step == Step.IDLE && unitvWindowClass == VOD_DETAILS) {
+                    rememberTitlePlayback(root)
+                    return
+                }
+                viewedTitle = null
                 val history = findBy(root, ID_RB_HISTORY)
                 if (history?.isChecked == true && history.isVisibleToUser) {
                     findBy(root, ID_GRID)?.let { grid ->
@@ -258,6 +274,51 @@ object UniTVSync {
                     }
                 }
             }.onFailure { Log.w(TAG, "couldn't read UniTV's visible screen", it) }
+        }
+    }
+
+    /** Observe explicit full-screen viewing, including titles that are new to Continue Watching. */
+    private fun rememberTitlePlayback(root: AccessibilityNodeInfo) {
+        val player = findBy(root, ID_VOD_PLAYER)
+        if (player == null || !player.isVisibleToUser || findBy(player, ID_VOD_PREVIEW)?.isVisibleToUser == true) {
+            viewedTitle = null
+            return
+        }
+        val windowBounds = Rect().also(root::getBoundsInScreen)
+        val playerBounds = Rect().also(player::getBoundsInScreen)
+        if (windowBounds.isEmpty || playerBounds != windowBounds) {
+            viewedTitle = null
+            return
+        }
+        val title = findBy(root, ID_DETAIL_TITLE)?.text?.toString()?.let(::clean).orEmpty()
+        val key = keyOf(title)
+        if (key.isEmpty()) return
+
+        val selection = findBy(root, ID_EPISODES)
+        val season = if (selection == null) 0 else {
+            val status = findBy(root, ID_DETAIL_UPDATE)?.text?.toString()
+            uniTvSearchSeason(status) ?: return
+        }
+        val episode = selection?.let { playingEpisode(it) ?: return } ?: 0
+        val id = if (season == 0) "mv:$key" else "tv:$key:s$season"
+        val now = SystemClock.elapsedRealtime()
+        val previous = viewedTitle
+        if (previous == null || previous.id != id || previous.episode != episode) {
+            viewedTitle = ViewedTitle(id, episode, now)
+            return
+        }
+        if (previous.saved || now - previous.startedAt < MIN_STRETCH_MS) return
+        previous.saved = true
+        val time = System.currentTimeMillis()
+        val fresh = LocalWatch.historyLine(LocalItem(
+            source = Sources.UNITV, id = id, title = title, isMovie = season == 0, season = season,
+            episode = episode, sortTime = time, updatedAt = time,
+        ))
+        storeWorker.execute {
+            LocalStore.upsertOrUpdate(Sources.UNITV, id, fresh) { old ->
+                // UniTV retains the playback position. Preserve the last position it exposed to Veil.
+                LocalWatch.historyLine(old.copy(episode = episode, sortTime = time, updatedAt = time))
+            }
         }
     }
 
@@ -673,39 +734,35 @@ object UniTVSync {
     private fun verifyEpisode(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long): Boolean {
         if (target.episodeLine == null) return true
         val status = findBy(root, ID_DETAIL_UPDATE)?.text?.toString()
-        val (season, _) = readUniTvEpisode(status) ?: return false
-        if (season != target.item.season) return false
+        if (uniTvSearchSeason(status) != target.item.season) return false
         val selection = findBy(root, ID_EPISODES) ?: return false
-        val panel = Rect()
-        selection.getBoundsInScreen(panel)
-        if (panel.isEmpty) return false
+        if (playingEpisode(selection) == target.item.episode) return true
 
-        fun visibleBounds(node: AccessibilityNodeInfo): Rect? {
-            val bounds = Rect()
-            node.getBoundsInScreen(bounds)
-            return bounds.takeIf { !it.isEmpty && panel.contains(it.centerX(), it.centerY()) }
-        }
-
-        // The handoff overlay can make the player report a covered ancestor as invisible.
-        // Keep verification inside the episode panel using its screen bounds and the playback marker.
-        val numbered = collectById(selection, ID_DETAIL_TITLE).mapNotNull { node ->
-            val number = node.text?.toString()?.trim()?.toIntOrNull() ?: return@mapNotNull null
-            visibleBounds(node)?.let { number to it }
-        }
-        val markers = collectById(selection, ID_PLAYING).mapNotNull(::visibleBounds).distinct()
-        val marker = markers.singleOrNull()
-        if (marker != null) {
-            val row = numbered.filter { (_, bounds) -> bounds.top <= marker.centerY() && marker.centerY() < bounds.bottom }
-            val centers = row.map { (number, bounds) -> number to bounds.centerX() }
-            if (episodeAtMarker(marker.centerX(), centers) == target.item.episode) return true
-        }
         if (!selectedEpisode && now - detailsSeenAt >= 700L) {
             val cell = collectById(selection, ID_DETAIL_TITLE).firstOrNull {
                 it.isVisibleToUser && it.text?.toString()?.trim()?.toIntOrNull() == target.item.episode && it.parent?.isClickable == true
             }?.parent
-            if (cell != null) selectedEpisode = clickNode(s, cell) || tapNode(s, cell)
+            if (cell != null) selectedEpisode = clickNode(s, cell)
         }
         return false
+    }
+
+    private fun playingEpisode(selection: AccessibilityNodeInfo): Int? {
+        val panel = Rect().also(selection::getBoundsInScreen)
+        if (panel.isEmpty) return null
+
+        fun boundsInPanel(node: AccessibilityNodeInfo): Rect? {
+            val bounds = Rect().also(node::getBoundsInScreen)
+            return bounds.takeIf { !it.isEmpty && panel.contains(it.centerX(), it.centerY()) }
+        }
+
+        val marker = collectById(selection, ID_PLAYING).mapNotNull(::boundsInPanel).distinct().singleOrNull() ?: return null
+        val centers = collectById(selection, ID_DETAIL_TITLE).mapNotNull { node ->
+            val number = node.text?.toString()?.trim()?.toIntOrNull() ?: return@mapNotNull null
+            val bounds = boundsInPanel(node) ?: return@mapNotNull null
+            (number to bounds.centerX()).takeIf { marker.centerY() in bounds.top until bounds.bottom }
+        }
+        return episodeAtMarker(marker.centerX(), centers)
     }
 
     private fun findChannel(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
@@ -958,9 +1015,8 @@ internal fun matchesUniTvTitle(requested: String, shown: String?): Boolean {
 
 private val searchSeason = Regex("""^(?:Temp(?:orada)?\.?|T)\s*(\d+)$""", RegexOption.IGNORE_CASE)
 
-internal fun matchesUniTvSearchSeason(item: WatchItem, status: String?): Boolean {
-    if (item.isMovie) return status.isNullOrBlank()
-    val season = readUniTvEpisode(status)?.first ?: searchSeason.matchEntire(status.orEmpty().trim())
-        ?.groupValues?.get(1)?.toIntOrNull()
-    return item.season > 0 && season == item.season
-}
+internal fun matchesUniTvSearchSeason(item: WatchItem, status: String?): Boolean =
+    if (item.isMovie) status.isNullOrBlank() else item.season > 0 && uniTvSearchSeason(status) == item.season
+
+private fun uniTvSearchSeason(status: String?): Int? =
+    readUniTvEpisode(status)?.first ?: searchSeason.matchEntire(status.orEmpty().trim())?.groupValues?.get(1)?.toIntOrNull()

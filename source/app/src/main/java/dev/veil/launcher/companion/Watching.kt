@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 internal object Watching {
     /** Compose state lives on the main thread; the server's threads wait for it there. */
-    private fun <T> onMain(block: () -> T): T = runBlocking(Dispatchers.Main) { block() }
+    private fun <T> onMain(block: suspend () -> T): T = runBlocking(Dispatchers.Main) { block() }
 
     fun handle(path: String, method: String, b: JSONObject, state: LauncherState): JSONObject = when (path) {
         "/api/cw" -> if (method == "POST") act(b, state) else list(state)
@@ -49,7 +49,9 @@ internal object Watching {
         val it = state.items.firstOrNull { i -> i.key == b.optString("key") }
             ?: return@onMain JSONObject().put("error", "It's no longer in Continue Watching")
         when (b.optString("do")) {
-            "play" -> state.open(it)
+            "play" -> state.openFromCompanion(it)?.let { error ->
+                return@onMain JSONObject().put("error", error)
+            }
             "watched" -> state.markWatched(it)
             "remove" -> state.removeFromRow(it)
             else -> return@onMain JSONObject().put("error", "unknown")

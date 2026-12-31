@@ -1383,18 +1383,29 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     private var openingUniTvTitle: Job? = null
 
     private fun openUnitv(item: WatchItem) {
-        if (!installed(UNITV_PKG)) { showToast("O UniTV não está instalado nesta TV."); return }
         if (item.category == "Canal") {
             openUniTvChannel(item.title)
             return
         }
         openingUniTvTitle?.cancel()
-        openingUniTvTitle = scope.launch {
-            val link = withContext(Dispatchers.IO) { UniTVLinks.find(context, item) }
-            if (!visible || screen != Screen.HOME) return@launch
-            if (link != null && start(link)) return@launch
-            UniTVSync.openTitle(item)?.let(::showToast)
+        openingUniTvTitle = scope.launch { requestUniTvTitle(item, fromHome = true)?.let(::showToast) }
+    }
+
+    internal suspend fun openFromCompanion(item: WatchItem): String? {
+        if (item.source != Sources.UNITV) {
+            open(item)
+            return null
         }
+        if (item.category == "Canal") return UniTVSync.openChannel(item.title, returnToLive = true).error
+        return requestUniTvTitle(item, fromHome = false)
+    }
+
+    private suspend fun requestUniTvTitle(item: WatchItem, fromHome: Boolean): String? {
+        if (!installed(UNITV_PKG)) return "O UniTV não está instalado nesta TV."
+        val link = withContext(Dispatchers.IO) { UniTVLinks.find(context, item) }
+        if (fromHome && (!visible || screen != Screen.HOME)) return null
+        if (link != null && start(link)) return null
+        return UniTVSync.openTitle(item)
     }
 
     /** A movie's or show's own page in the chosen player (phone companion search). */
