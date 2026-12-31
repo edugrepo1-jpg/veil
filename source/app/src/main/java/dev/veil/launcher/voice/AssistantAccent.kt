@@ -7,34 +7,95 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Shader
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
 /** A decorative accent over Katniss' listening window. The system assistant retains input and microphone. */
 internal class AssistantAccent(private val service: AccessibilityService) {
+    private val handler = Handler(Looper.getMainLooper())
     private var overlay: View? = null
     private var assistantWindow = -1
-    private val dismiss = Runnable(::hide)
+    private var lastWindowEvent = 0L
+    private val refresh = Runnable(::refreshPosition)
 
     fun onWindow(packageName: String, className: String?, windowId: Int) {
         if (packageName == service.packageName) return
-        if (packageName == "com.google.android.katniss" &&
-            className?.contains("SearchResultActivity", ignoreCase = true) != true
-        ) {
+        if (packageName == GOOGLE_ASSISTANT && className?.contains("SearchResultActivity", ignoreCase = true) != true) {
             assistantWindow = windowId
-            show()
+            lastWindowEvent = SystemClock.uptimeMillis()
+            handler.removeCallbacks(refresh)
+            handler.post(refresh)
         } else hide()
     }
 
-    private fun show() {
-        if (overlay != null) return
+    fun onWindowRemoved(windowId: Int) {
+        if (windowId == assistantWindow) hide()
+    }
+
+    private fun refreshPosition() {
+        val bottom = panelBottom()
+        if (bottom != null) {
+            showAt(bottom)
+        } else {
+            removeOverlay()
+            if (SystemClock.uptimeMillis() - lastWindowEvent >= 750) {
+                hide()
+                return
+            }
+        }
+        handler.postDelayed(refresh, 120)
+    }
+
+    private fun panelBottom(): Int? {
+        val root = service.rootInActiveWindow ?: return null
+        return try {
+            if (root.packageName != GOOGLE_ASSISTANT) return null
+            val query = bottomOf(root, "search_bar_query_scrim") ?: return null
+            val suggestions = bottomOf(root, "search_bar_suggestions_scrim")
+            maxOf(query, suggestions ?: query)
+        } finally {
+            recycle(root)
+        }
+    }
+
+    private fun bottomOf(root: AccessibilityNodeInfo, id: String): Int? {
+        val nodes = root.findAccessibilityNodeInfosByViewId("$GOOGLE_ASSISTANT:id/$id")
+        return try {
+            val bounds = Rect()
+            nodes.mapNotNull { node ->
+                node.getBoundsInScreen(bounds)
+                bounds.bottom.takeIf { node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0 }
+            }.maxOrNull()
+        } finally {
+            nodes.forEach(::recycle)
+        }
+    }
+
+    @Suppress("DEPRECATION") // Frame-level accessibility nodes still benefit from the pool on Android 9.
+    private fun recycle(node: AccessibilityNodeInfo) = node.recycle()
+
+    private fun showAt(bottom: Int) {
         val manager = service.getSystemService(WindowManager::class.java) ?: return
+        val existing = overlay
+        if (existing != null) {
+            val params = existing.layoutParams as WindowManager.LayoutParams
+            val y = bottom - params.height / 2
+            if (params.y != y) {
+                params.y = y
+                runCatching { manager.updateViewLayout(existing, params) }.onFailure { removeOverlay() }
+            }
+            return
+        }
         val density = service.resources.displayMetrics.density
         val wave = AssistantWave(service).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -47,25 +108,26 @@ internal class AssistantAccent(private val service: AccessibilityService) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            y = (150 * density).toInt()
+            y = bottom - height / 2
             title = "Efeito de voz do Veil"
         }
-        runCatching { manager.addView(wave, params) }.onSuccess {
-            overlay = wave
-            wave.postDelayed(dismiss, 9_000)
-        }
+        runCatching { manager.addView(wave, params) }.onSuccess { overlay = wave }
     }
 
-    fun onWindowRemoved(windowId: Int) {
-        if (windowId == assistantWindow) hide()
+    private fun removeOverlay() {
+        val wave = overlay ?: return
+        overlay = null
+        runCatching { service.getSystemService(WindowManager::class.java)?.removeViewImmediate(wave) }
     }
 
     fun hide() {
         assistantWindow = -1
-        val wave = overlay ?: return
-        overlay = null
-        wave.removeCallbacks(dismiss)
-        runCatching { service.getSystemService(WindowManager::class.java)?.removeViewImmediate(wave) }
+        handler.removeCallbacks(refresh)
+        removeOverlay()
+    }
+
+    private companion object {
+        const val GOOGLE_ASSISTANT = "com.google.android.katniss"
     }
 }
 
