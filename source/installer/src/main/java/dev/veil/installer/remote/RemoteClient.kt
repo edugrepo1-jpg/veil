@@ -72,6 +72,8 @@ class RemoteClient(
     val state: StateFlow<Conn> = _state.asStateFlow()
     private val _prompt = MutableStateFlow<TextPrompt?>(null)
     val prompt: StateFlow<TextPrompt?> = _prompt.asStateFlow()
+    private val _activeVoiceSession = MutableStateFlow<Int?>(null)
+    val activeVoiceSession: StateFlow<Int?> = _activeVoiceSession.asStateFlow()
 
     @Volatile private var link: Link? = null
     private var started = false
@@ -82,7 +84,7 @@ class RemoteClient(
     private var fieldCounter = 0
     private var hasImeCounter = false
     private var hasFieldCounter = false
-    private var voiceBegin: CompletableDeferred<Int>? = null
+    @Volatile private var voiceBegin: CompletableDeferred<Int>? = null
 
     private val deviceInfo = RemoteMsg.DeviceInfo(model = deviceName, vendor = "Veil", packageName = PACKAGE, appVersion = appVersion)
 
@@ -136,15 +138,19 @@ class RemoteClient(
      * echoes it back so the TV starts listening, and returns the id for [sendVoiceChunk] / [endVoice].
      */
     suspend fun beginVoice(timeoutMs: Long = 2_500): Int {
-        if (link == null) throw IOException("Sem conexão com a TV")
+        if (link == null || _state.value !is Conn.Ready) throw IOException("Sem conexão com a TV")
         val pending = CompletableDeferred<Int>()
         voiceBegin?.cancel()
         voiceBegin = pending
         try {
-            outgoing.trySend(RemoteMsg.key(Keys.SEARCH))
+            if (!outgoing.trySend(RemoteMsg.key(Keys.SEARCH)).isSuccess) throw IOException("A conexão com a TV caiu")
             val sid = withTimeoutOrNull(timeoutMs) { pending.await() }
                 ?: throw IOException("A TV não abriu a sessão de voz")
-            outgoing.trySend(RemoteMsg.voiceBegin(sid))
+            _activeVoiceSession.value = sid
+            if (!outgoing.trySend(RemoteMsg.voiceBegin(sid)).isSuccess) {
+                _activeVoiceSession.compareAndSet(sid, null)
+                throw IOException("A conexão com a TV caiu")
+            }
             return sid
         } finally {
             if (voiceBegin === pending) voiceBegin = null
@@ -157,7 +163,7 @@ class RemoteClient(
      * the last) up to the 8 KB minimum the TV accepts.
      */
     fun sendVoiceChunk(sessionId: Int, chunk: ByteArray) {
-        if (chunk.isEmpty()) return
+        if (chunk.isEmpty() || _activeVoiceSession.value != sessionId) return
         var offset = 0
         while (offset < chunk.size) {
             val end = minOf(offset + RemoteMsg.MAX_VOICE_CHUNK, chunk.size)
@@ -169,7 +175,7 @@ class RemoteClient(
     }
 
     fun endVoice(sessionId: Int) {
-        outgoing.trySend(RemoteMsg.voiceEnd(sessionId))
+        if (_activeVoiceSession.compareAndSet(sessionId, null)) outgoing.trySend(RemoteMsg.voiceEnd(sessionId))
     }
 
     // ---- Socket loops ----
@@ -293,12 +299,13 @@ class RemoteClient(
             is RemoteMsg.Incoming.VoiceBegin -> {
                 voiceBegin?.complete(event.sessionId)
             }
-            is RemoteMsg.Incoming.VoiceEnd -> Unit
+            is RemoteMsg.Incoming.VoiceEnd -> _activeVoiceSession.compareAndSet(event.sessionId, null)
             is RemoteMsg.Incoming.Start -> Unit
         }
     }
 
     private fun closeSocket() {
+        _activeVoiceSession.value = null
         val l = link
         link = null
         runCatching { l?.socket?.close() }

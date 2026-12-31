@@ -30,9 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Preparar modelo de voz em português
-        run: bash .github/scripts/fetch-voice-model.sh
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -81,9 +78,6 @@ jobs:
           code=$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))
           badging=$("$sdk_tools/aapt" dump badging "$apk")
           grep -F "package: name='dev.veil.installer.mibox' versionCode='$code' versionName='$V'" <<< "$badging"
-          files=$(unzip -Z1 "$apk")
-          grep -Fx 'assets/voice/vosk-model-small-pt-0.3.zip' <<< "$files"
-          grep -Fx 'lib/arm64-v8a/libvosk.so' <<< "$files"
           mkdir -p ../dist
           cp "$apk" ../dist/veil-installer.apk
           cd ../dist && sha256sum veil-installer.apk > veil-installer.apk.sha256

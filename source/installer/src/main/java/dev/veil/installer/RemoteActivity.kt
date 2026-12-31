@@ -615,7 +615,7 @@ private fun MainRemote(client: RemoteClient, ready: RemoteClient.Conn.Ready?, on
         }
         RemoteRocker("Canal", Keys.CHANNEL_UP, Keys.CHANNEL_DOWN) { client.press(it) }
     }
-    VeilPhoneVoiceButton()
+    NativeVoiceButton(client, enabled = ready != null)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconKey("Retroceder", RemoteGlyph.REWIND, Modifier.weight(1f)) { client.press(Keys.MEDIA_REWIND) }
         IconKey("Reproduzir ou pausar", RemoteGlyph.PLAY_PAUSE, Modifier.weight(1f), RLime) {

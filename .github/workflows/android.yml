@@ -24,9 +24,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Preparar modelo de voz em português
-        run: bash .github/scripts/fetch-voice-model.sh
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

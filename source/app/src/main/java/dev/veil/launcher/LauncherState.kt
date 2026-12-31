@@ -1238,10 +1238,6 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     fun openSettings() = start(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-    fun openVoiceSearch() {
-        start(Intent(context, dev.veil.launcher.voice.VeilVoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
     fun openNetworkSettings() {
         if (!start(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) openSettings()
     }
