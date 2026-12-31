@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!UniTVSync.requestInProgress) HomeButtonService.instance?.hideTitleLoading()
         HomeServiceGuard.ensureEnabled(this)
         state.resetIdle()
         state.onResumedForIntro()

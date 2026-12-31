@@ -132,6 +132,29 @@ fun LiveScreen(state: LauncherState) {
 
     val open: (LiveChannel) -> Unit = { ch -> state.openUniTvChannel(ch.openAs, ch.id) }
 
+    val restoreFocus = remember { FocusRequester() }
+    val failedId = UniTVSync.channelNotice?.takeIf { it.failed }?.id
+    val returnId = failedId?.takeIf { id -> channels.any { it.id == id } }
+    LaunchedEffect(returnId, state.inFront, tab) {
+        if (returnId == null || !state.inFront) return@LaunchedEffect
+        val index = if (tab == LiveTab.All) allRows.indexOfFirst { it is LiveRow.Channel && it.channel.id == returnId }
+            else channels.indexOfFirst { it.id == returnId } + if (tab == LiveTab.Recent) 1 else 0
+        if (index >= 0) {
+            if (gridState.layoutInfo.visibleItemsInfo.none { it.index == index }) gridState.scrollToItem(index)
+            repeat(4) {
+                withFrameMillis { }
+                runCatching { restoreFocus.requestFocus() }
+                if (focusedId.value == returnId) return@LaunchedEffect
+            }
+        }
+    }
+
+    fun tileFocus(id: String, first: Boolean): Modifier = when {
+        id == returnId -> Modifier.focusRequester(restoreFocus)
+        first -> Modifier.focusRequester(firstFocus)
+        else -> Modifier
+    }
+
     // First focus on the first tile of the grid (a few frames of retry: lazy items exist only after layout).
     LaunchedEffect(catalog.isNotEmpty()) {
         if (catalog.isEmpty()) return@LaunchedEffect
@@ -226,7 +249,7 @@ fun LiveScreen(state: LauncherState) {
                                     kicker = null,
                                     onClick = { open(row.channel) },
                                     onFocused = { focusedId.value = row.channel.id },
-                                    modifier = if (index == 1) Modifier.focusRequester(firstFocus) else Modifier,
+                                    modifier = tileFocus(row.channel.id, index == 1),
                                 )
                             }
                         }
@@ -244,7 +267,7 @@ fun LiveScreen(state: LauncherState) {
                                     kicker = liveCatKicker(ch.cat).uppercase(),
                                     onClick = { open(ch) },
                                     onFocused = { focusedId.value = ch.id },
-                                    modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                                    modifier = tileFocus(ch.id, index == 0),
                                 )
                             }
                         }
@@ -258,7 +281,7 @@ fun LiveScreen(state: LauncherState) {
                                 kicker = null,
                                 onClick = { open(ch) },
                                 onFocused = { focusedId.value = ch.id },
-                                modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                                modifier = tileFocus(ch.id, index == 0),
                             )
                         }
                     }
@@ -460,8 +483,10 @@ private fun LiveTile(
             }
         }
         Spacer(Modifier.height(5.dp))
+        val notice = if (focused) UniTVSync.channelNotice?.takeIf { it.id == channel.id } else null
         Text(
-            channel.name, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+            notice?.let { if (it.failed) "OK para tentar novamente" else "Sintonizando ${channel.name}…" } ?: channel.name,
+            fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
             color = if (focused) Veil.Text else Veil.Text.copy(alpha = 0.82f),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp),
         )
@@ -488,6 +513,14 @@ private fun LiveSpotlightHost(channels: List<LiveChannel>, focusedId: State<Stri
  */
 @Composable
 private fun LiveSpotlight(channel: LiveChannel, modifier: Modifier = Modifier) {
+    val time by produceState(System.currentTimeMillis(), channel.id) {
+        while (true) {
+            delay(5_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val programme = UniTVSync.programme(channel.id, time)
+    val notice = UniTVSync.channelNotice?.takeIf { it.id == channel.id }
     val look = remember(channel.id) { liveLook(channel) }
     val logo = remember(channel.id) { liveLogoRes(channel) }
     Box(modifier.clip(LIVE_PANEL_SHAPE).liveBackdrop(look).border(1.dp, Color.White.copy(alpha = 0.14f), LIVE_PANEL_SHAPE)) {
@@ -542,6 +575,16 @@ private fun LiveSpotlight(channel: LiveChannel, modifier: Modifier = Modifier) {
                 fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
                 color = Veil.Text.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            if (programme != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(dev.veil.launcher.guideCurrentLine(programme, java.time.ZoneId.systemDefault()),
+                    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = Veil.Text)
+                programme.next?.let { next ->
+                    Text("A seguir · $next", fontSize = 10.5.sp, lineHeight = 14.sp,
+                        color = Veil.Text.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))
@@ -551,7 +594,8 @@ private fun LiveSpotlight(channel: LiveChannel, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Icon(VeilIcons.Play, contentDescription = null, modifier = Modifier.size(10.dp), tint = Veil.Text)
-                Text("OK para assistir", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = Veil.Text, maxLines = 1)
+                Text(notice?.message ?: "OK para assistir", fontSize = 10.5.sp, lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = Veil.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

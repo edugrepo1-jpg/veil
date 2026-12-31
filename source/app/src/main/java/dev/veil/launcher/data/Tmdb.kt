@@ -90,7 +90,7 @@ class Tmdb(private val key: String) {
 
     /** Movies and shows matching [q], most popular first as TMDB ranks them. Null when TMDB can't be reached. */
     fun search(q: String): List<Hit>? {
-        val j = get("search/multi", "include_adult=false&query=" + java.net.URLEncoder.encode(q.trim(), "UTF-8")) ?: return null
+        val j = get("search/multi", "language=pt-BR&include_adult=false&query=" + java.net.URLEncoder.encode(q.trim(), "UTF-8")) ?: return null
         val arr = j.optJSONArray("results") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)

@@ -1153,7 +1153,13 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     var watchNowTitle by mutableStateOf<WatchNow.Title?>(null)
 
     /** Opens the Estante; installed apps are re-read and an expired catalogue refreshes in the background. */
-    fun openWatchNow() {
+    internal var watchNowSearchTitle by mutableStateOf<WatchNow.Title?>(null)
+        private set
+
+    fun openWatchNow() = openWatchNow(null)
+
+    internal fun openWatchNow(searchTitle: WatchNow.Title?) {
+        watchNowSearchTitle = searchTitle
         sheet = null
         veilMenuOpen = false
         WatchNow.refreshInstalled(context)

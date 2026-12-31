@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.core.view.doOnPreDraw
 import android.widget.TextView
 import android.os.Bundle
 import android.view.KeyEvent
@@ -75,13 +76,13 @@ class HomeButtonService : AccessibilityService() {
     private var titleOverlay: FrameLayout? = null
     private var swallowedBack = false
 
-    internal fun showTitleLoading(title: String) {
+    internal fun showTitleLoading(title: String, episode: String?, onDrawn: () -> Unit): Boolean {
         hideTitleLoading()
-        val manager = getSystemService(WindowManager::class.java) ?: return
+        val manager = getSystemService(WindowManager::class.java) ?: return false
         val overlay = FrameLayout(this).apply {
             setBackgroundColor(0xFF15171C.toInt())
             addView(TextView(this@HomeButtonService).apply {
-                text = "Abrindo no UniTV…\n$title"
+                text = listOfNotNull("Abrindo no UniTV…", title, episode).joinToString("\n")
                 textSize = 20f
                 gravity = Gravity.CENTER
                 maxLines = 3
@@ -98,7 +99,17 @@ class HomeButtonService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE,
         )
-        runCatching { manager.addView(overlay, params) }.onSuccess { titleOverlay = overlay }
+        params.title = "Veil · Abrindo no UniTV"
+        return runCatching { manager.addView(overlay, params) }.map {
+            titleOverlay = overlay
+            overlay.doOnPreDraw { overlay.postOnAnimation { if (titleOverlay === overlay) onDrawn() } }
+            true
+        }.getOrDefault(false)
+    }
+
+    internal fun returnFromTitleLoading() {
+        goHome(resumeScreen = true)
+        titleOverlay?.postDelayed({ hideTitleLoading() }, 900)
     }
 
     internal fun hideTitleLoading() {
@@ -122,12 +133,11 @@ class HomeButtonService : AccessibilityService() {
             swallowedBack = false
             return true
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && UniTVSync.cancelTitle()) {
-                swallowedBack = true
-                return true
-            }
-            UniTVSync.stopRequestedOpen()
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0 && UniTVSync.cancelOpen()
+        ) {
+            swallowedBack = true
+            return true
         }
         return false
     }

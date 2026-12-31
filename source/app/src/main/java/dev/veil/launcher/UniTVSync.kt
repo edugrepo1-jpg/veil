@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import dev.veil.launcher.data.LocalItem
 import dev.veil.launcher.data.LocalStore
@@ -27,6 +28,7 @@ import dev.veil.launcher.ui.decodeRecents
 import dev.veil.launcher.ui.encodeRecents
 import dev.veil.launcher.ui.liveChannelId
 import dev.veil.launcher.ui.touchRecent
+import java.time.ZonedDateTime
 
 /**
  * Observes UniTV while the user has it open. Reading history and discovering channels never
@@ -47,6 +49,19 @@ object UniTVSync {
     private const val ID_GRID = "$PKG:id/mGridView"
     private const val ID_NAME = "$PKG:id/tvVideoName"
     private const val ID_UPDATE = "$PKG:id/tvUpdateNum"
+    private const val ID_DETAIL_UPDATE = "$PKG:id/mTextUpdate"
+    private const val ID_EPISODES = "$PKG:id/mSelectionView"
+    private const val ID_PLAYING = "$PKG:id/mImgPlaying"
+    private const val ID_GUIDE = "$PKG:id/live_epg_panel"
+    private const val ID_GUIDE_DAY = "$PKG:id/mTvDate"
+    private const val ID_GUIDE_ROW = "$PKG:id/epgContent"
+    private const val ID_GUIDE_TITLE = "$PKG:id/tv_content"
+    private const val ID_GUIDE_HOURS = "$PKG:id/tv_time"
+    private const val ID_CURRENT_EPG = "$PKG:id/mTvCurrentEpg"
+    private const val ID_PLAYER_EPG = "$PKG:id/mChannelEpg"
+    private const val ID_PLAYER_HOURS = "$PKG:id/mChannelTime"
+
+    private const val ID_DETAIL_TITLE = "$PKG:id/mTextTitle"
 
     private const val PREFS = "veil_unitv"
     private const val LIVE_PREFS = "veil_live"
@@ -58,7 +73,14 @@ object UniTVSync {
     /** While a channel keeps playing, its accumulated time is saved every this many ms. */
     private const val FLUSH_EVERY_MS = 15_000L
     private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, FIND_RECORDS, READ_HISTORY, VERIFY_TITLE }
-    private data class TitleTarget(val id: String, val title: String)
+    private data class TitleTarget(val id: String, val title: String, val season: Int, val episode: Int) {
+        val episodeLine: String? get() = if (season > 0 && episode > 0) "Temporada $season · Episódio $episode" else null
+    }
+
+    internal data class ChannelNotice(val id: String, val message: String, val failed: Boolean = false)
+
+    internal var channelNotice by mutableStateOf<ChannelNotice?>(null)
+        private set
     private data class ChannelTarget(val name: String, val cachedBest: String?, val returnToLive: Boolean, val id: String?) {
         fun choose(visible: List<String>): String? = if (id == null) chooseChannelLabel(name, cachedBest, visible)
             else chooseCatalogChannelLabel(name, id, visible)
@@ -99,6 +121,17 @@ object UniTVSync {
     internal var recentChannelIds by mutableStateOf<List<String>>(emptyList())
         private set
 
+    private data class ObservedProgramme(val title: String, val until: Long)
+    private val currentProgrammes = mutableStateMapOf<String, ObservedProgramme>()
+    private val guideProgrammes = mutableStateMapOf<String, List<UniTvProgramme>>()
+
+    internal fun programme(id: String, now: Long): UniTvNow? {
+        uniTvGuideEntry(guideProgrammes[id].orEmpty(), now)?.let {
+            return UniTvNow(it.current.title, it.current.endsAt, it.next?.title)
+        }
+        return currentProgrammes[id]?.takeIf { now < it.until }?.let { UniTvNow(it.title) }
+    }
+
     private var lastChannelPage = emptyList<String>()
     private var lastHistoryPage = emptyList<Triple<String, Int, Long>>()
     private var step = Step.IDLE
@@ -115,6 +148,8 @@ object UniTVSync {
     private var lastPrint = ""
     private var unchanged = 0
     private var tappedItem = false
+    private var waitingForCover = false
+    private var selectedEpisode = false
     private var leftFullscreen = false
 
     fun attach(service: HomeButtonService) {
@@ -181,6 +216,7 @@ object UniTVSync {
                 val root = service.rootInActiveWindow ?: return
                 if (root.packageName?.toString() != PKG) return
                 val name = currentChannel(root)
+                rememberProgrammes(root, name)
                 if (step == Step.IDLE && name != null) trackChannel(name) else commitChannel()
                 val history = findBy(root, ID_RB_HISTORY)
                 if (history?.isChecked == true && history.isVisibleToUser) {
@@ -205,6 +241,64 @@ object UniTVSync {
                     }
                 }
             }.onFailure { Log.w(TAG, "couldn't read UniTV's visible screen", it) }
+        }
+    }
+
+    private fun rememberProgrammes(root: AccessibilityNodeInfo, playing: String?) {
+        val now = ZonedDateTime.now()
+        val millis = now.toInstant().toEpochMilli()
+
+        fun title(node: AccessibilityNodeInfo?, id: String): String? {
+            val text = node?.let { findBy(it, id) }?.takeIf { it.isVisibleToUser }?.text?.toString()?.let(::clean)
+            return text?.takeIf { it.isNotBlank() && !it.equals("Sem dados", ignoreCase = true) }
+        }
+
+        findBy(root, ID_GUIDE)?.takeIf { it.isVisibleToUser }?.let { panel ->
+            val today = collectById(panel, ID_GUIDE_DAY).any {
+                it.isVisibleToUser && (it.isSelected || it.parent?.isSelected == true) &&
+                    it.text?.toString()?.trim().equals("Hoje", ignoreCase = true)
+            }
+            val id = title(panel, "$PKG:id/mTvChannel")?.let(::liveChannelId)
+            if (today && !id.isNullOrBlank()) {
+                val slots = collectById(panel, ID_GUIDE_ROW).filter { it.isVisibleToUser }.mapNotNull { row ->
+                    val name = title(row, ID_GUIDE_TITLE) ?: return@mapNotNull null
+                    val hours = title(row, ID_GUIDE_HOURS) ?: return@mapNotNull null
+                    parseUniTvProgramme(name, hours, now)
+                }
+                val observed = (guideProgrammes[id].orEmpty().filter { it.endsAt > millis && slots.none { slot -> slot.startsAt == it.startsAt } } +
+                    slots).distinct().sortedBy { it.startsAt }.take(32)
+                if (observed.isNotEmpty() && observed != guideProgrammes[id]) guideProgrammes[id] = observed
+            }
+        }
+
+        if (playing != null) {
+            val id = liveChannelId(playing)
+            // Read the live info bar outside the programme guide so a highlighted affiliate cannot
+            // overwrite the currently tuned station.
+            val info = collectById(root, ID_PLAYER_EPG).firstOrNull { it.isVisibleToUser }
+            val name = info?.text?.toString()?.let(::clean)
+            val hours = title(info?.parent, ID_PLAYER_HOURS)
+            val slot = if (name.isNullOrBlank() || hours == null) null else parseUniTvProgramme(name, hours, now)
+            if (id.isNotEmpty() && slot != null && millis >= slot.startsAt && millis < slot.endsAt) {
+                val previous = guideProgrammes[id].orEmpty()
+                if (previous.none { it.startsAt == slot.startsAt && it.endsAt == slot.endsAt && it.title == slot.title }) {
+                    guideProgrammes[id] = (previous.filter { it.endsAt > millis && it.startsAt != slot.startsAt } + slot)
+                        .sortedBy { it.startsAt }.take(32)
+                }
+            }
+        }
+
+        collectById(root, ID_CURRENT_EPG).filter { it.isVisibleToUser }.take(32).forEach { node ->
+            val show = node.text?.toString()?.let(::clean)?.takeUnless { it.isBlank() || it.equals("Sem dados", true) }
+                ?: return@forEach
+            val name = generateSequence(node.parent) { it.parent }.take(3).mapNotNull { title(it, ID_CHANNEL_NAME) }.firstOrNull()
+                ?: return@forEach
+            val id = liveChannelId(name)
+            if (id.isEmpty()) return@forEach
+            val old = currentProgrammes[id]
+            if (old == null || old.title != show || old.until - millis < 45_000L) {
+                currentProgrammes[id] = ObservedProgramme(show, millis + 180_000L)
+            }
         }
     }
 
@@ -268,20 +362,33 @@ object UniTVSync {
         val service = svc ?: return false
         val id = item.serviceId ?: return false
         if (step != Step.IDLE) stopRequestedOpen()
-        titleTarget = TitleTarget(id, item.title)
+        val target = TitleTarget(id, item.title, item.season, item.episode)
+        titleTarget = target
         historyReverse = false
         historyPages = 0
         unitvWindowClass = null
-        service.showTitleLoading(item.title)
-        launchUnitv(service).error?.let(::fail)
+        step = Step.LAUNCHING
+        waitingForCover = true
+        selectedEpisode = false
+        val shown = service.showTitleLoading(item.title, target.episodeLine) {
+            if (titleTarget === target) launchUnitv(service).error?.let { fail(it) }
+        }
+        if (!shown) fail("Não foi possível preparar a retomada no UniTV.", restoreLauncher = false)
+        else handler.postDelayed({
+            if (titleTarget === target && step == Step.LAUNCHING && waitingForCover) {
+                fail("Não foi possível preparar a retomada no UniTV.", restoreLauncher = false)
+            }
+        }, 2_000L)
         return true
     }
 
-    fun cancelTitle(): Boolean {
+    fun cancelOpen(): Boolean {
         val service = svc ?: return false
-        if (titleTarget == null) return false
-        stopRequestedOpen()
-        service.goHome(resumeScreen = true)
+        if (!requestInProgress) return false
+        val hadTitle = titleTarget != null
+        val keepScreen = hadTitle || channelTarget?.returnToLive == true
+        stopRequestedOpen(keepTitleCover = hadTitle)
+        if (hadTitle) service.returnFromTitleLoading() else service.goHome(resumeScreen = keepScreen)
         return true
     }
 
@@ -293,14 +400,24 @@ object UniTVSync {
         val wanted = clean(title)
         if (wanted.isEmpty()) return ChannelLaunch.INVALID
         val cached = if (catalogId == null) matchChannelName(wanted, liveChannels) else null
-        channelTarget = ChannelTarget(wanted, cached, returnToLive, catalogId)
+        val target = ChannelTarget(wanted, cached, returnToLive, catalogId)
+        channelTarget = target
         retriedChannelLaunch = false
+        channelNotice = catalogId?.let { ChannelNotice(it, "Sintonizando…") }
+        if (returnToLive && catalogId != null) {
+            step = Step.LAUNCHING
+            handler.postDelayed({
+                if (channelTarget === target) launchUnitv(service).error?.let { fail(it) }
+            }, 220)
+            return ChannelLaunch.STARTED
+        }
         val result = launchUnitv(service)
         if (result != ChannelLaunch.STARTED) stopRequestedOpen()
         return result
     }
 
     private fun launchUnitv(service: HomeButtonService): ChannelLaunch {
+        waitingForCover = false
         step = Step.LAUNCHING
         stepAt = SystemClock.elapsedRealtime()
         channelPicked = null
@@ -321,9 +438,13 @@ object UniTVSync {
         return ChannelLaunch.STARTED
     }
 
-    private fun currentChannel(root: AccessibilityNodeInfo): String? =
-        (findBy(root, ID_CHANNEL) ?: findBy(root, ID_FULLSCREEN_CHANNEL))
-            ?.text?.toString()?.let(::clean)?.takeIf { it.isNotEmpty() }
+    private fun currentChannel(root: AccessibilityNodeInfo): String? {
+        val label = (collectById(root, ID_CHANNEL) + collectById(root, ID_FULLSCREEN_CHANNEL)).firstOrNull { node ->
+            node.isVisibleToUser && generateSequence(node.parent) { it.parent }
+                .none { it.viewIdResourceName == ID_GUIDE }
+        }
+        return label?.text?.toString()?.let(::clean)?.takeIf { it.isNotEmpty() }
+    }
 
     private val stepper = object : Runnable {
         override fun run() {
@@ -346,7 +467,7 @@ object UniTVSync {
             (step == Step.LAUNCHING || step == Step.FIND_CHANNEL)) {
             retriedChannelLaunch = true
             Log.i(TAG, "retrying UniTV launch for requested channel")
-            launchUnitv(s).error?.let(::fail)
+            launchUnitv(s).error?.let { fail(it) }
             return
         }
         when (step) {
@@ -388,10 +509,16 @@ object UniTVSync {
                 val target = titleTarget ?: return
                 if (root != null) {
                     val history = findBy(root, ID_RB_HISTORY)?.takeIf { it.isVisibleToUser }
-                    val titles = collectById(root, "$PKG:id/mTextTitle")
+                    val titles = collectById(root, ID_DETAIL_TITLE)
                     if (history == null && titles.any { it.isVisibleToUser && matchesUniTvTitle(target.title, it.text?.toString()) }) {
-                        Log.i(TAG, "opened requested title")
-                        stopRequestedOpen()
+                        if (verifyEpisode(s, root, target, now)) {
+                            Log.i(TAG, if (target.episodeLine != null) "opened requested episode" else "opened requested title")
+                            stopRequestedOpen()
+                        } else if (now - stepAt > 9_000L) {
+                            Log.i(TAG, "opened requested title; exact episode not confirmed")
+                            stopRequestedOpen()
+                            Toast.makeText(s, "O UniTV abriu a série. Confira o episódio na lista.", Toast.LENGTH_LONG).show()
+                        }
                         return
                     }
                     if (history != null && !tappedItem && now - stepAt > 1_500L) {
@@ -432,6 +559,38 @@ object UniTVSync {
                 if (now - stepAt > 15_000L) fail()
             }
         }
+    }
+
+    private fun verifyEpisode(s: HomeButtonService, root: AccessibilityNodeInfo, target: TitleTarget, now: Long): Boolean {
+        if (target.episodeLine == null) return true
+        val status = findBy(root, ID_DETAIL_UPDATE)?.text?.toString()
+        val (season, _) = readUniTvEpisode(status) ?: return false
+        if (season != target.season) return false
+        val selection = findBy(root, ID_EPISODES)?.takeIf { it.isVisibleToUser } ?: return false
+        val playing = findBy(selection, ID_PLAYING)?.takeIf { it.isVisibleToUser }?.parent
+        if (playing != null) {
+            // The active cell hides its number. Its siblings retain theirs, so verify the marker's position
+            // against a visible numbered neighbor instead of interpreting the detail header as playback.
+            val group = playing.parent
+            if (group != null) {
+                val activeIndex = (0 until group.childCount).firstOrNull { group.getChild(it) == playing }
+                if (activeIndex != null) {
+                    val numbered = (0 until group.childCount).mapNotNull { i ->
+                        val child = group.getChild(i) ?: return@mapNotNull null
+                        val number = findBy(child, ID_DETAIL_TITLE)?.text?.toString()?.trim()?.toIntOrNull()
+                        number?.let { i to it }
+                    }
+                    if (episodeAt(activeIndex, numbered) == target.episode) return true
+                }
+            }
+        }
+        if (!selectedEpisode && now - stepAt > 1_200L) {
+            val cell = collectById(selection, ID_DETAIL_TITLE).firstOrNull {
+                it.isVisibleToUser && it.text?.toString()?.trim()?.toIntOrNull() == target.episode && it.parent?.isClickable == true
+            }?.parent
+            if (cell != null) selectedEpisode = clickNode(s, cell) || tapNode(s, cell)
+        }
+        return false
     }
 
     private fun openHistoryItem(s: HomeButtonService, root: AccessibilityNodeInfo, now: Long) {
@@ -556,29 +715,39 @@ object UniTVSync {
         stopRequestedOpen()
     }
 
-    fun stopRequestedOpen() {
+    fun stopRequestedOpen(keepTitleCover: Boolean = false) {
         if (step == Step.IDLE) return
         channelTarget = null
         channelPicked = null
+        channelNotice = null
         titleTarget = null
-        svc?.hideTitleLoading()
+        waitingForCover = false
+        if (!keepTitleCover) svc?.hideTitleLoading()
         step = Step.IDLE
         handler.removeCallbacks(stepper)
     }
 
-    private fun fail(message: String = if (titleTarget != null) "Não foi possível localizar este título no UniTV."
-        else "Não foi possível sintonizar o canal no UniTV.") {
+    private fun fail(
+        message: String = if (titleTarget != null) "Não foi possível localizar este título no UniTV."
+            else "Não foi possível sintonizar o canal no UniTV.",
+        restoreLauncher: Boolean = foreground,
+    ) {
         val service = svc
-        val resumeScreen = titleTarget != null || channelTarget?.returnToLive == true
+        val hasTitle = titleTarget != null
+        val resumeScreen = hasTitle || channelTarget?.returnToLive == true
+        val failedChannel = channelTarget?.id
         Log.i(TAG, "requested opening stopped at $step")
-        stopRequestedOpen()
+        stopRequestedOpen(keepTitleCover = hasTitle && restoreLauncher)
+        if (failedChannel != null) channelNotice = ChannelNotice(failedChannel, "Falha na sintonia · OK para tentar novamente", failed = true)
         val veil = LauncherState.active
         when (shortcutFailureToast(veil != null, service != null)) {
             ShortcutFailureToast.VEIL -> veil?.showToast(message)
             ShortcutFailureToast.SYSTEM -> if (service != null) Toast.makeText(service, message, Toast.LENGTH_LONG).show()
             ShortcutFailureToast.NONE -> Unit
         }
-        if (service != null && foreground) service.goHome(resumeScreen)
+        if (service != null && restoreLauncher) {
+            if (hasTitle) service.returnFromTitleLoading() else service.goHome(resumeScreen)
+        }
     }
 
     private fun rowsIn(root: AccessibilityNodeInfo): List<LocalItem> = historyRows(root).map { it.second }
