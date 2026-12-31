@@ -31,10 +31,11 @@ internal fun episodeAtMarker(marker: Int, numberedCenters: List<Pair<Int, Int>>)
     }.sorted()
     if (steps.isEmpty()) return null
     val step = steps[steps.size / 2]
-    val possible = ordered.mapNotNull { (number, center) ->
+    val possible = ordered.map { (number, center) ->
         val distance = (marker - center) / step
         val slots = kotlin.math.round(distance).toInt()
-        (number + slots).takeIf { kotlin.math.abs(distance - slots) < 0.22 }
+        if (kotlin.math.abs(distance - slots) >= 0.22) return null
+        number + slots
     }.distinct()
     return possible.singleOrNull()?.takeIf { it > 0 }
 }
