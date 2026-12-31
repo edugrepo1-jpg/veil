@@ -110,8 +110,12 @@ class HomeButtonService : AccessibilityService() {
         ) assistantAccent.hide()
         if (event.keyCode == KeyEvent.KEYCODE_HOME) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                UniTVSync.stopRequestedOpen()
-                goHome()
+                if (UniTVSync.titleOpening) {
+                    UniTVSync.cancelOpen()
+                } else {
+                    UniTVSync.stopRequestedOpen()
+                    goHome()
+                }
             }
             return true
         }
@@ -125,6 +129,12 @@ class HomeButtonService : AccessibilityService() {
             swallowedBack = true
             return true
         }
+        // Ignore navigation that would operate the covered UniTV window during handoff.
+        if (UniTVSync.titleOpening && event.keyCode in listOf(
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SEARCH,
+            )) return true
         return false
     }
 
