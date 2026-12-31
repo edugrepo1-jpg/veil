@@ -27,6 +27,14 @@ class UniTVSyncTest {
         assertEquals("SBT HD", chooseChannelLabel("SBT", null, listOf("SBT News", "SBT HD")))
     }
 
+    @Test fun catalogSelectionNeverSubstitutesAnAffiliateOrNewsChannel() {
+        assertNull(chooseCatalogChannelLabel("Globo Recife HD", "globo recife", listOf("Globo Nordeste", "Globo News HD")))
+        assertEquals("GLOBO RECIFE SD", chooseCatalogChannelLabel("Globo Recife HD", "globo recife",
+            listOf("Globo Nordeste", "GLOBO RECIFE SD")))
+        assertEquals("Globo Recife HD", chooseCatalogChannelLabel("Globo Recife HD", "globo recife",
+            listOf("Globo Recife SD", "Globo Recife HD")))
+    }
+
     @Test fun passiveChannelReadsKeepTheSavedCatalogAndIgnoreDuplicateLabels() {
         val saved = listOf("Globo Nordeste HD", "SBT HD")
         assertEquals(saved, mergeObservedChannels(saved, emptyList()))

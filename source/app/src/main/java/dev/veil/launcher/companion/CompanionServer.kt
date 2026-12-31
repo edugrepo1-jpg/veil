@@ -404,12 +404,9 @@ object CompanionServer {
             val channel = catalog.firstOrNull { it.id == id }
                 ?: return JSONObject().put("error", "Canal indisponível. Atualize a lista e tente novamente.")
             return runBlocking(kotlinx.coroutines.Dispatchers.Main) {
-                when {
-                    UniTVSync.requestInProgress -> JSONObject().put("error", "Aguarde o UniTV terminar de abrir.")
-                    !UniTVSync.openChannel(channel.openAs) ->
-                        JSONObject().put("error", "Ative o serviço do botão Início no Veil da TV.")
-                    else -> JSONObject().put("ok", true).put("name", channel.name)
-                }
+                val result = UniTVSync.openChannel(channel.openAs, catalogId = channel.id)
+                result.error?.let { JSONObject().put("error", it) }
+                    ?: JSONObject().put("ok", true).put("name", channel.name)
             }
         }
         val cached24 = continuous.toSet()

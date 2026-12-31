@@ -23,6 +23,10 @@ import dev.veil.launcher.data.LocalStore
 import dev.veil.launcher.data.LocalWatch
 import dev.veil.launcher.data.Sources
 import dev.veil.launcher.data.WatchItem
+import dev.veil.launcher.ui.decodeRecents
+import dev.veil.launcher.ui.encodeRecents
+import dev.veil.launcher.ui.liveChannelId
+import dev.veil.launcher.ui.touchRecent
 
 /**
  * Observes UniTV while the user has it open. Reading history and discovering channels never
@@ -45,6 +49,8 @@ object UniTVSync {
     private const val ID_UPDATE = "$PKG:id/tvUpdateNum"
 
     private const val PREFS = "veil_unitv"
+    private const val LIVE_PREFS = "veil_live"
+    private const val RECENTS = "recents"
     private const val POLL_MS = 1_500L
     private const val STEP_MS = 350L
     /** A channel has to stay on this long in one go to count as watched. */
@@ -53,7 +59,26 @@ object UniTVSync {
     private const val FLUSH_EVERY_MS = 15_000L
     private enum class Step { IDLE, LAUNCHING, FIND_CHANNEL, VERIFY_CHANNEL, FIND_RECORDS, READ_HISTORY, VERIFY_TITLE }
     private data class TitleTarget(val id: String, val title: String)
-    private data class ChannelTarget(val name: String, val cachedBest: String?, val returnToLive: Boolean)
+    private data class ChannelTarget(val name: String, val cachedBest: String?, val returnToLive: Boolean, val id: String?) {
+        fun choose(visible: List<String>): String? = if (id == null) chooseChannelLabel(name, cachedBest, visible)
+            else chooseCatalogChannelLabel(name, id, visible)
+
+        fun isPlaying(label: String?): Boolean {
+            if (label.isNullOrBlank()) return false
+            if (id != null) return liveChannelId(label) == id
+            val key = keyOf(label)
+            return key == keyOf(name) || key == cachedBest?.let(::keyOf)
+        }
+    }
+
+    internal enum class ChannelLaunch(val error: String? = null) {
+        STARTED,
+        BUSY("Aguarde o UniTV terminar de abrir."),
+        SERVICE_OFF("Ative o serviço do botão Início no Veil da TV."),
+        INVALID("Canal indisponível. Atualize a lista e tente novamente."),
+        NOT_INSTALLED("O UniTV não está instalado nesta TV."),
+        FAILED("Não foi possível abrir o UniTV."),
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val storeWorker = java.util.concurrent.Executors.newSingleThreadExecutor {
@@ -69,6 +94,9 @@ object UniTVSync {
     var liveChannels by mutableStateOf<List<String>>(emptyList())
         private set
     var channels24 by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    internal var recentChannelIds by mutableStateOf<List<String>>(emptyList())
         private set
 
     private var lastChannelPage = emptyList<String>()
@@ -95,6 +123,7 @@ object UniTVSync {
         prefs = settings
         liveChannels = parseChannelList(settings.getString("live_channels", null))
         channels24 = parseChannelList(settings.getString("channels24", null)).take(12)
+        recentChannelIds = decodeRecents(service.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE).getString(RECENTS, null))
         lastChannelPage = emptyList()
         lastHistoryPage = emptyList()
         handler.post { if (svc === service) refreshWindow() }
@@ -244,7 +273,8 @@ object UniTVSync {
         historyPages = 0
         unitvWindowClass = null
         service.showTitleLoading(item.title)
-        return launchUnitv(service)
+        launchUnitv(service).error?.let(::fail)
+        return true
     }
 
     fun cancelTitle(): Boolean {
@@ -257,18 +287,20 @@ object UniTVSync {
 
     val requestInProgress: Boolean get() = step != Step.IDLE
 
-    fun openChannel(title: String, returnToLive: Boolean = false): Boolean {
-        val service = svc ?: return false
-        if (step != Step.IDLE) return true
+    internal fun openChannel(title: String, returnToLive: Boolean = false, catalogId: String? = null): ChannelLaunch {
+        val service = svc ?: return ChannelLaunch.SERVICE_OFF
+        if (requestInProgress) return ChannelLaunch.BUSY
         val wanted = clean(title)
-        if (wanted.isEmpty()) return false
-        val cached = liveChannels.firstOrNull { it == wanted } ?: matchChannelName(wanted, liveChannels)
-        channelTarget = ChannelTarget(wanted, cached, returnToLive)
+        if (wanted.isEmpty()) return ChannelLaunch.INVALID
+        val cached = if (catalogId == null) matchChannelName(wanted, liveChannels) else null
+        channelTarget = ChannelTarget(wanted, cached, returnToLive, catalogId)
         retriedChannelLaunch = false
-        return launchUnitv(service)
+        val result = launchUnitv(service)
+        if (result != ChannelLaunch.STARTED) stopRequestedOpen()
+        return result
     }
 
-    private fun launchUnitv(service: HomeButtonService): Boolean {
+    private fun launchUnitv(service: HomeButtonService): ChannelLaunch {
         step = Step.LAUNCHING
         stepAt = SystemClock.elapsedRealtime()
         channelPicked = null
@@ -281,17 +313,12 @@ object UniTVSync {
         commitChannel()
         val launch = service.packageManager.getLeanbackLaunchIntentForPackage(PKG)
             ?: service.packageManager.getLaunchIntentForPackage(PKG)
-        if (launch == null) {
-            fail("O UniTV não está instalado nesta TV.")
-        } else {
-            runCatching { service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onSuccess {
-                    handler.removeCallbacks(stepper)
-                    handler.postDelayed(stepper, STEP_MS)
-                }
-                .onFailure { fail("Não foi possível abrir o UniTV.") }
-        }
-        return true
+        if (launch == null) return ChannelLaunch.NOT_INSTALLED
+        val opened = runCatching { service.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (opened.isFailure) return ChannelLaunch.FAILED
+        handler.removeCallbacks(stepper)
+        handler.postDelayed(stepper, STEP_MS)
+        return ChannelLaunch.STARTED
     }
 
     private fun currentChannel(root: AccessibilityNodeInfo): String? =
@@ -319,7 +346,7 @@ object UniTVSync {
             (step == Step.LAUNCHING || step == Step.FIND_CHANNEL)) {
             retriedChannelLaunch = true
             Log.i(TAG, "retrying UniTV launch for requested channel")
-            launchUnitv(s)
+            launchUnitv(s).error?.let(::fail)
             return
         }
         when (step) {
@@ -383,18 +410,19 @@ object UniTVSync {
             }
             Step.VERIFY_CHANNEL -> {
                 val target = channelTarget ?: return
-                // Only the exact label we tapped counts as opened (not any channel that merely contains the name).
+                // A quality variant counts only when its catalog channel is the same.
                 val expected = channelPicked ?: target.name
-                if (root != null && keyOf(currentChannel(root).orEmpty()) == keyOf(expected)) {
+                val activeChannel = root?.let(::currentChannel)
+                if (target.isPlaying(activeChannel) || (activeChannel != null && keyOf(activeChannel) == keyOf(expected))) {
                     Log.i(TAG, "opened requested live channel")
-                    stopRequestedOpen()
+                    confirmChannel(s, target)
                     return
                 }
                 if (root != null && !tappedItem && now - stepAt > 1_400L) {
                     findBy(root, ID_CHANNEL_LIST)?.let { list ->
                         val visible = collectById(list, ID_CHANNEL_NAME).filter { it.isVisibleToUser }
                         val labels = channelLabels(visible)
-                        val matched = chooseChannelLabel(target.name, target.cachedBest, labels)
+                        val matched = target.choose(labels)
                         val node = visible.firstOrNull {
                             matched != null && keyOf(clean(it.text?.toString().orEmpty())) == keyOf(matched)
                         }
@@ -438,12 +466,10 @@ object UniTVSync {
         if (now < nextChannelScan) return
         nextChannelScan = now + 650L
         val target = channelTarget ?: return
-        val currentKey = keyOf(currentChannel(root).orEmpty())
-        if (currentKey.isNotEmpty() &&
-            (currentKey == keyOf(target.name) || currentKey == target.cachedBest?.let(::keyOf))
-        ) {
+        val playing = currentChannel(root)
+        if (target.isPlaying(playing)) {
             Log.i(TAG, "requested live channel is already playing")
-            stopRequestedOpen()
+            confirmChannel(s, target)
             return
         }
         val list = findBy(root, ID_CHANNEL_LIST)?.takeIf { it.isVisibleToUser }
@@ -462,10 +488,10 @@ object UniTVSync {
         }
         val visible = collectById(list, ID_CHANNEL_NAME).filter { it.isVisibleToUser }
         val labels = channelLabels(visible)
-        val matched = chooseChannelLabel(target.name, target.cachedBest, labels)
-        if (matched != null && currentKey == keyOf(matched)) {
+        val matched = target.choose(labels)
+        if (matched != null && playing != null && keyOf(playing) == keyOf(matched)) {
             Log.i(TAG, "requested live channel is already playing")
-            stopRequestedOpen()
+            confirmChannel(s, target)
             return
         }
         if (matched != null) {
@@ -516,6 +542,18 @@ object UniTVSync {
         }
         val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 235)).build()
         return s.dispatchGesture(gesture, null, null)
+    }
+
+    private fun confirmChannel(service: HomeButtonService, target: ChannelTarget) {
+        target.id?.let { id ->
+            val recent = touchRecent(recentChannelIds, id)
+            if (recent != recentChannelIds) {
+                recentChannelIds = recent
+                service.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(RECENTS, encodeRecents(recent)).apply()
+            }
+        }
+        stopRequestedOpen()
     }
 
     fun stopRequestedOpen() {

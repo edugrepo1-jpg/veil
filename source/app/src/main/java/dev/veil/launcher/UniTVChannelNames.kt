@@ -83,6 +83,11 @@ internal fun chooseChannelLabel(requested: String, cachedBest: String?, visible:
     return visible.firstOrNull { keyOf(it) == requestedKey } ?: cachedBest
 }
 
+/** A catalog card can switch quality, but never station, region, or programming. */
+internal fun chooseCatalogChannelLabel(requested: String, channelId: String, visible: List<String>): String? =
+    visible.firstOrNull { keyOf(it) == keyOf(requested) }
+        ?: visible.firstOrNull { dev.veil.launcher.ui.liveChannelId(it) == channelId }
+
 /** Merge a visible page without dropping saved channels or rebuilding the index on duplicate pages. */
 internal fun mergeObservedChannels(saved: List<String>, visible: List<String>): List<String> {
     if (visible.isEmpty()) return saved

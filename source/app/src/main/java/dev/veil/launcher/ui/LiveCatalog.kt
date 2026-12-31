@@ -406,6 +406,8 @@ private class Group(val display: String) {
     val rawKeys = ArrayList<String>()
 }
 
+internal fun liveChannelId(raw: String): String = keyOf(displayName(splitQuality(raw.trim()).first))
+
 /**
  * Builds the live catalog from UniTV's raw channel labels:
  * cleans names, merges quality variants of the same channel (keeping the best raw label as [LiveChannel.openAs]),

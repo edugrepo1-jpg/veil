@@ -1366,8 +1366,8 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         showToast(if (app == null) "A Netflix não está instalada nesta TV." else "Não foi possível abrir a Netflix.")
     }
 
-    fun openUniTvChannel(name: String) {
-        if (!UniTVSync.openChannel(name, returnToLive = true)) showToast("Ative o serviço do botão Início para abrir o canal no UniTV.")
+    internal fun openUniTvChannel(name: String, catalogId: String? = null) {
+        UniTVSync.openChannel(name, returnToLive = true, catalogId = catalogId).error?.let(::showToast)
     }
 
     fun openUniTvApp() {

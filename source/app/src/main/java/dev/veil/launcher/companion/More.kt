@@ -50,9 +50,10 @@ internal object More {
     }
 
     fun launch(state: LauncherState, pkg: String): JSONObject = onMain {
-        val app = state.apps.firstOrNull { it.pkg == pkg } ?: return@onMain JSONObject().put("error", "That app isn't on the TV any more")
-        state.launch(app)
-        JSONObject().put("ok", true).put("label", app.label)
+        val app = state.apps.firstOrNull { it.pkg == pkg }
+            ?: return@onMain JSONObject().put("error", "Este app não está mais instalado na TV.")
+        if (state.launch(app)) JSONObject().put("ok", true).put("label", app.label)
+        else JSONObject().put("error", "A TV não conseguiu abrir ${app.label}.")
     }
 
     /** Veil's Ambient (the screensaver look) right now: Home first if another app is in front. */

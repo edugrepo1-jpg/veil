@@ -2,7 +2,6 @@
 
 package dev.veil.launcher.ui
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,7 +47,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -93,14 +91,12 @@ import kotlinx.coroutines.withContext
  * Remote: the first tile takes focus when the screen opens. Left/Right/Up/Down move inside the grid;
  * Up from the first row reaches the category pills; Down from a pill returns to the grid; clicking a pill
  * switches the list (scroll returns to the top, the spotlight shows the first channel of that list);
- * OK opens the focused channel in UniTV through `openUniTvChannel(channel.openAs)` and records it in the
- * local "Recentes" list (SharedPreferences "veil_live"); Back returns to Home (handled in `VeilApp`).
+ * OK opens the focused channel in UniTV. Successful tuning updates "Recentes". Back returns to Home.
  * Everything is Lazy (only visible tiles compose); on limited hardware the focus scale is 1 and the pills have
  * no tilt/glow, while the white focus ring on tiles and the white/ink inversion on pills stay identical.
  */
 @Composable
 fun LiveScreen(state: LauncherState) {
-    val context = LocalContext.current
     val firstFocus = remember { FocusRequester() }
     val live = UniTVSync.liveChannels
     val cached24 = UniTVSync.channels24
@@ -109,8 +105,7 @@ fun LiveScreen(state: LauncherState) {
     }
     val catalog = prepared?.channels.orEmpty()
 
-    val prefs = remember(context) { context.getSharedPreferences(LIVE_PREFS, Context.MODE_PRIVATE) }
-    var recentIds by remember(prefs) { mutableStateOf(decodeRecents(prefs.getString(LIVE_RECENT_KEY, null))) }
+    val recentIds = UniTVSync.recentChannelIds
     val recents = remember(recentIds, catalog) { resolveRecent(recentIds, catalog) }
 
     val categories = prepared?.categories.orEmpty()
@@ -135,14 +130,7 @@ fun LiveScreen(state: LauncherState) {
     // Only the spotlight reads this state, so moving focus doesn't invalidate the grid.
     val focusedId = remember(tab) { mutableStateOf<String?>(null) }
 
-    val open: (LiveChannel) -> Unit = { ch ->
-        val next = touchRecent(recentIds, ch.id)
-        if (next != recentIds) {
-            recentIds = next
-            prefs.edit().putString(LIVE_RECENT_KEY, encodeRecents(next)).apply()
-        }
-        state.openUniTvChannel(ch.openAs)
-    }
+    val open: (LiveChannel) -> Unit = { ch -> state.openUniTvChannel(ch.openAs, ch.id) }
 
     // First focus on the first tile of the grid (a few frames of retry: lazy items exist only after layout).
     LaunchedEffect(catalog.isNotEmpty()) {
@@ -290,9 +278,6 @@ private val LIVE_GAP_H = 10.dp
 private val LIVE_GAP_V = 14.dp
 private val LIVE_TILE_SHAPE = RoundedCornerShape(14.dp)
 private val LIVE_PANEL_SHAPE = RoundedCornerShape(20.dp)
-private const val LIVE_PREFS = "veil_live"
-private const val LIVE_RECENT_KEY = "recents"
-
 private val LiveTab.key: String
     get() = when (this) {
         LiveTab.All -> "all"
